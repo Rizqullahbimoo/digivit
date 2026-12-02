@@ -21,7 +21,7 @@ urutan kerja → instruksi founder per tahap. Konflik lain: catat dan tanyakan k
 ## Struktur
 - `app/design-system` halaman pratinjau design system (Tahap 1)
 - `components/brand` logo (SVG, path terpusat di `logo-paths.ts`), `components/ui` komponen dasar, `components/design-system` seksi halaman pratinjau
-- `lib/design-tokens.ts` daftar token (cermin `app/globals.css`), `lib/status.ts` label & warna status (ikut enum PRD), `lib/demo/` data DEMO
+- `lib/design-tokens.ts` daftar token (cermin `app/globals.css`), `lib/status.ts` SUMBER TUNGGAL semua status (kode enum, label, transisi pesanan PRD 4.3), `lib/demo/` data DEMO
 - `config/demo.ts` data demo yang mudah diganti (harga/paket belum diputuskan founder)
 - `public/brand/` file SVG logo statis; `app/icon.svg` favicon
 - Rencana: `app/(admin)/admin/...`, `app/(klien)/klien/...`, `app/u/...` usher, `app/g/[kode]` QR tamu, `app/i/[slug]` undangan, `app/w/[token]` walk-in, `app/api/webhooks/{midtrans,whatsapp}`, `lib/` logika bisnis, `supabase/migrations/`, `templates/undangan/`
