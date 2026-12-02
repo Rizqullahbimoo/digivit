@@ -1,0 +1,49 @@
+# Digivit
+
+Platform buku tamu digital + undangan online (pengganti buku tamu dan undangan kertas).
+Dijalankan hanya oleh tim Digivit. Spesifikasi lengkap: docs/PRD.md (baca bagian terkait sebelum membuat fitur).
+Acuan semua pekerjaan tampilan (brand, warna, tipografi, komponen, layout, microcopy): docs/Prompt-Desain-Digivit.md.
+Panduan skill & konvensi: docs/Claude-Code-Skills-Digivit.md. Aturan Next.js versi ini: @AGENTS.md
+
+Prioritas bila dokumen bertentangan: logika bisnis/data/status → PRD; tampilan → prompt desain;
+urutan kerja → instruksi founder per tahap. Konflik lain: catat dan tanyakan ke founder, jangan memutuskan sendiri.
+
+## Stack
+- Next.js 16 (App Router) + TypeScript (strict), Tailwind CSS v4 (token di `app/globals.css`), komponen gaya shadcn/ui di atas `radix-ui`
+- lucide-react (ikon), class-variance-authority + tailwind-merge (`cn`), sonner (toast)
+- Rencana (belum dipasang): Supabase (Postgres, Auth, Storage privat, Realtime, region Singapura), Vercel, Midtrans, WhatsApp Cloud API, Resend
+- Rencana: Zod (validasi), nanoid (kode), @react-pdf/renderer (PDF), SheetJS/ExcelJS (Excel), Vitest, Playwright
+
+## Perintah
+- `npm run dev` | `npm run build` | `npm run lint` | `npm run typecheck`
+- Belum dipasang: `npm test` (Vitest), `npm run e2e` (Playwright), `npx supabase ...`
+
+## Struktur
+- `app/design-system` halaman pratinjau design system (Tahap 1)
+- `components/brand` logo (SVG, path terpusat di `logo-paths.ts`), `components/ui` komponen dasar, `components/design-system` seksi halaman pratinjau
+- `lib/design-tokens.ts` daftar token (cermin `app/globals.css`), `lib/status.ts` label & warna status (ikut enum PRD), `lib/demo/` data DEMO
+- `config/demo.ts` data demo yang mudah diganti (harga/paket belum diputuskan founder)
+- `public/brand/` file SVG logo statis; `app/icon.svg` favicon
+- Rencana: `app/(admin)/admin/...`, `app/(klien)/klien/...`, `app/u/...` usher, `app/g/[kode]` QR tamu, `app/i/[slug]` undangan, `app/w/[token]` walk-in, `app/api/webhooks/{midtrans,whatsapp}`, `lib/` logika bisnis, `supabase/migrations/`, `templates/undangan/`
+
+## Aturan yang tidak boleh dilanggar
+- Semua tabel punya RLS aktif. Jangan pernah memakai service role key di kode klien/browser.
+- Kode QR tamu = string acak (nanoid, ≥10 karakter, alfabet tanpa karakter ambigu). Jangan menaruh nama/HP di QR.
+- Check-in: satu check-in `valid` per tamu (unique partial index). Waktu check-in dari server, kecuali mode offline.
+- Pembayaran: status hanya berubah dari webhook Midtrans yang tanda tangannya valid, atau dari verifikasi admin (QRIS statis). Jangan percaya status dari browser.
+- DP = 50% harga paket. Pelunasan jatuh tempo H-1, batas akhir H+1. Hasil buku tamu dikunci untuk klien sampai lunas.
+- Broadcast hanya untuk pesanan berstatus "Siap disebar" (pratinjau sudah disetujui klien, DP terverifikasi).
+- Foto tamu & bukti bayar di bucket privat, diakses lewat signed URL berumur pendek.
+- Simpan waktu dalam UTC, tampilkan sesuai zona waktu acara (WIB/WITA/WIT).
+- Teks UI dalam Bahasa Indonesia.
+- Template undangan bersifat tetap: klien hanya mengganti isi dan pilihan warna yang disediakan template. Tidak ada editor bebas.
+- Pengiriman WhatsApp selalu lewat satu service abstraction (`MessagingService`), penyedia dipilih belakangan.
+- Jangan membuat keputusan bisnis baru (harga, refund, kuota, hak akses, alur di luar PRD): tanyakan founder.
+- Data demo/mock selalu diberi label `DEMO` dan disimpan terpisah dari logika.
+
+## Cara kerja
+- Kerjakan per fitur kecil, sertakan tes untuk logika bisnis (pembayaran, check-in, kuota).
+- Jalankan lint, typecheck, dan tes terkait sebelum menyatakan selesai.
+- Pakai token & komponen di `components/ui` sebelum membuat yang baru; jangan menulis warna hex langsung di komponen.
+- Kontras WCAG AA dan target sentuh minimal 44px.
+- Jangan menyimpan rahasia di repo; semua kunci lewat environment variable (lihat .env.example).

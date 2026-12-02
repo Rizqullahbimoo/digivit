@@ -1,26 +1,283 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* =====================================================================
+   DIGIVIT DESIGN TOKENS
+   Sumber: docs/Prompt-Desain-Digivit.md bagian 3 & 12.
+   Daftar yang sama (untuk dokumentasi/halaman /design-system) ada di
+   lib/design-tokens.ts — ubah keduanya bersamaan.
+   ===================================================================== */
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@theme static {
+  /* ---------- Breakpoint (bagian 3.4) ---------- */
+  --breakpoint-xs: 23.4375rem; /* 375px  mobile */
+  --breakpoint-sm: 40rem; /* 640px  (bawaan Tailwind) */
+  --breakpoint-md: 48rem; /* 768px  tablet */
+  --breakpoint-lg: 64rem; /* 1024px desktop */
+  --breakpoint-xl: 80rem; /* 1280px */
+  --breakpoint-2xl: 90rem; /* 1440px large desktop */
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  /* ---------- Warna brand (bagian 3.1) ---------- */
+  --color-navy-900: #14243a; /* Midnight Navy */
+  --color-navy-800: #1d3552; /* Deep Navy */
+  --color-navy-700: #304b69; /* Navy Light */
+  --color-gold-500: #c5a46d; /* Champagne Gold (dekoratif; bukan teks kecil di atas putih) */
+  --color-gold-200: #e8d9bd; /* Gold Light */
+  --color-gold-600: #b8955c; /* hover tombol accent */
+  --color-gold-700: #7a5f2c; /* Gold untuk teks kecil (AA di putih & ivory) */
+  --color-ivory: #f8f6f1; /* Warm Ivory */
+  --color-white: #ffffff;
+
+  /* ---------- Neutral (bagian 3.1) ---------- */
+  --color-gray-50: #f8fafc;
+  --color-gray-100: #f1f5f9;
+  --color-gray-200: #e2e8f0;
+  --color-gray-300: #cbd5e1;
+  --color-gray-400: #94a3b8;
+  --color-gray-500: #64748b;
+  --color-gray-600: #475569;
+  --color-gray-700: #334155;
+  --color-gray-800: #1e293b;
+  --color-gray-900: #0f172a;
+
+  /* ---------- Semantic (bagian 3.1) ----------
+     *-fg = varian teks yang lolos AA di atas *-bg (badge, alert). */
+  --color-success: #16865b;
+  --color-success-bg: #e8f7ef;
+  --color-success-fg: #137a52;
+  --color-warning: #b7791f;
+  --color-warning-bg: #fff5df;
+  --color-warning-fg: #94600f;
+  --color-danger: #c24141;
+  --color-danger-bg: #fdecec;
+  --color-danger-fg: #a83636;
+  --color-danger-strong: #8e2d2d; /* active tombol danger */
+  --color-info: #2563eb;
+  --color-info-bg: #eff6ff;
+  --color-info-fg: #1d4ed8;
+
+  /* ---------- Alias semantik UI ---------- */
+  --color-canvas: var(--color-gray-50); /* latar aplikasi */
+  --color-surface: var(--color-white); /* card, form */
+  --color-surface-subtle: var(--color-gray-100);
+  --color-fg: var(--color-gray-900); /* teks utama */
+  --color-fg-body: var(--color-gray-700); /* teks isi */
+  --color-fg-muted: #5b6a80; /* teks sekunder, AA di putih/ivory/gray-100 */
+  --color-fg-placeholder: var(--color-gray-500);
+  --color-border: var(--color-gray-200); /* garis dekoratif: card, divider */
+  --color-border-strong: #8391a6; /* batas kontrol form, ≥3:1 di putih */
+  --color-ring: var(--color-navy-800);
+
+  /* ---------- Radius (bagian 3.5) ---------- */
+  --radius-input: 8px;
+  --radius-button: 10px;
+  --radius-card: 14px;
+  --radius-card-lg: 20px;
+  --radius-modal: 20px;
+  --radius-hero: 24px;
+  --radius-pill: 999px;
+
+  /* ---------- Shadow (bagian 3.6) ---------- */
+  --shadow-card: 0 2px 8px rgba(15, 23, 42, 0.04);
+  --shadow-floating: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --shadow-modal: 0 20px 60px rgba(15, 23, 42, 0.16);
+
+  /* ---------- Motion (bagian 12) ---------- */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --animate-fade-in: fade-in 200ms var(--ease-out) both;
+  --animate-fade-out: fade-out 120ms var(--ease-out) both;
+  --animate-scale-in: scale-in 200ms var(--ease-out) both;
+  --animate-slide-up: slide-up 300ms var(--ease-out) both;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-editorial-in: slide-up 500ms var(--ease-out) both;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  @keyframes scale-in {
+    from { opacity: 0; transform: translateY(4px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes slide-up {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* ---------- Tipografi (bagian 3.2) ----------
+   `inline` agar var() font dari next/font di-resolve di elemen pemakai
+   (Cormorant hanya dimuat di route tertentu). */
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-playfair), ui-serif, Georgia, serif;
+  --font-formal: var(--font-cormorant), ui-serif, Georgia, serif;
+}
+
+:root {
+  /* Spacing kelipatan 4px (bagian 3.3) = skala bawaan Tailwind:
+     space-N = N × 4px → p-1=4px, p-5=20px, p-24=96px. */
+  --space-unit: 4px;
+
+  /* Durasi motion (bagian 12) — pakai via duration-[var(--motion-fast)] atau CSS. */
+  --motion-fast: 120ms;
+  --motion-normal: 200ms;
+  --motion-smooth: 300ms;
+  --motion-editorial: 500ms;
+}
+
+/* ---------- Skala tipografi (bagian 3.2): mobile → desktop (≥1024px) ---------- */
+@utility text-display {
+  font-size: 2.5rem;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  @media (width >= 64rem) {
+    font-size: 4rem;
+  }
+}
+@utility text-h1 {
+  font-size: 2.125rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  @media (width >= 64rem) {
+    font-size: 3rem;
+  }
+}
+@utility text-h2 {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  @media (width >= 64rem) {
+    font-size: 2.25rem;
+  }
+}
+@utility text-h3 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  @media (width >= 64rem) {
+    font-size: 1.75rem;
+  }
+}
+@utility text-h4 {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  font-weight: 600;
+  @media (width >= 64rem) {
+    font-size: 1.375rem;
+  }
+}
+@utility text-body-lg {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  font-weight: 400;
+  @media (width >= 64rem) {
+    font-size: 1.125rem;
+  }
+}
+@utility text-body {
+  font-size: 1rem;
+  line-height: 1.6;
+  font-weight: 400;
+}
+@utility text-body-sm {
+  font-size: 0.875rem;
+  line-height: 1.6;
+  font-weight: 400;
+}
+@utility text-caption {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  font-weight: 500;
+}
+@utility text-button {
+  font-size: 0.875rem;
+  line-height: 1.25;
+  font-weight: 600;
+}
+
+/* Container (bagian 3.4): max 1280px; padding 16 / 24 / 32px */
+@utility container-app {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+  @media (width >= 48rem) {
+    padding-inline: 1.5rem;
+  }
+  @media (width >= 64rem) {
+    padding-inline: 2rem;
+  }
+}
+
+/* Grid (bagian 3.4): 4 kolom mobile, 8 tablet, 12 desktop */
+@utility grid-app {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 1rem;
+  @media (width >= 48rem) {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    column-gap: 1.5rem;
+  }
+  @media (width >= 64rem) {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+}
+
+/* Fokus keyboard yang terlihat & konsisten */
+@utility focus-ring {
+  outline: none;
+  &:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-fg-body);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.6;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    color: var(--color-fg);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-gold-200);
+    color: var(--color-navy-900);
+  }
+}
+
+/* Hormati prefers-reduced-motion (bagian 12) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
