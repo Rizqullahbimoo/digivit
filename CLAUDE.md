@@ -3,7 +3,7 @@
 Platform buku tamu digital + undangan online (pengganti buku tamu dan undangan kertas).
 Dijalankan hanya oleh tim Digivit. Spesifikasi lengkap: docs/PRD.md (baca bagian terkait sebelum membuat fitur).
 Acuan semua pekerjaan tampilan (brand, warna, tipografi, komponen, layout, microcopy): docs/Prompt-Desain-Digivit.md.
-Panduan skill & konvensi: docs/Claude-Code-Skills-Digivit.md. Aturan Next.js versi ini: @AGENTS.md
+Panduan skill & konvensi: docs/Claude-Code-Skills-Digivit.md. Perbaikan yang disetujui untuk nanti: docs/Perbaikan-Tertunda.md. Aturan Next.js versi ini: @AGENTS.md
 
 Prioritas bila dokumen bertentangan: logika bisnis/data/status → PRD; tampilan → prompt desain;
 urutan kerja → instruksi founder per tahap. Konflik lain: catat dan tanyakan ke founder, jangan memutuskan sendiri.
@@ -13,7 +13,8 @@ urutan kerja → instruksi founder per tahap. Konflik lain: catat dan tanyakan k
 - lucide-react (ikon), class-variance-authority + tailwind-merge (`cn`), sonner (toast)
 - Rencana (belum dipasang): Supabase (Postgres, Auth, Storage privat, Realtime, region Singapura), Vercel, Midtrans, WhatsApp Cloud API, Resend
 - Terpasang (Tahap 2): Zod 4 (validasi), ExcelJS (impor/ekspor), @react-pdf/renderer (PDF laporan), qrcode (PNG QR), Vitest
-- Rencana: nanoid (kode, saat DB tersambung), Playwright
+- Terpasang (Tahap 3): nanoid (kode tamu), jsqr (cadangan pemindai QR bila `BarcodeDetector` tidak ada)
+- Rencana: Playwright
 
 ## Perintah
 - `npm run dev` | `npm run build` | `npm run lint` | `npm run typecheck`
@@ -33,7 +34,11 @@ urutan kerja → instruksi founder per tahap. Konflik lain: catat dan tanyakan k
 - `lib/domain/` logika murni + tes (transisi aksi admin, filter tamu, template, label); `lib/data/` lapisan data DEMO di memori (`mock-db`, `seed`, `repo` baca, `mutations` tulis, `excel`, `report-pdf`) — diganti Supabase di Tahap 6
 - `lib/actions/admin.ts` server action (validasi Zod, `requireAdmin()` stub DEMO di `lib/auth.ts`)
 - `lib/messaging/` `MessagingService` + `MockMessagingService` (env `MESSAGING_PROVIDER`); `lib/links.ts` pembuat link /g /u /c /w (env `NEXT_PUBLIC_APP_URL`)
-- Rencana: `app/(klien)/klien/...`, `app/u/...` usher, `app/g/[kode]` QR tamu, `app/i/[slug]` undangan, `app/w/[token]` walk-in, `app/api/webhooks/{midtrans,whatsapp}`, `lib/` logika bisnis, `supabase/migrations/`, `templates/undangan/`
+- `app/u/[token]` usher (PIN → `/scan`, API `api/{manifest,sync,cari}`), `app/w/[token]` form walk-in mandiri (`?kiosk=1`) (Tahap 3)
+- `components/usher/` pemindai, layar hasil, cari tamu, form walk-in, aplikasi usher; `components/walkin/` form mandiri + terima kasih
+- `lib/usher/` sisi browser: IndexedDB (`local-store`), hook `use-usher` (antrean + sinkron), protokol; `public/usher-sw.js` service worker (scope `/u/`, aktif di build produksi)
+- `lib/usher-session.ts` cookie sesi usher (HMAC); `lib/data/checkins.ts` scan/sinkron/walk-in sisi server; `lib/domain/checkin.ts` aturan scan & konflik (dites)
+- Rencana: `app/(klien)/klien/...`, `app/g/[kode]` QR tamu, `app/i/[slug]` undangan, `app/api/webhooks/{midtrans,whatsapp}`, `lib/` logika bisnis, `supabase/migrations/`, `templates/undangan/`
 
 ## Aturan yang tidak boleh dilanggar
 - Semua tabel punya RLS aktif. Jangan pernah memakai service role key di kode klien/browser.

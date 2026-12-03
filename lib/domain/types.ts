@@ -63,6 +63,7 @@ export type Guest = {
   maxCompanions: number;
   source: "invited" | "walkin";
   consentAt: ISODate | null;
+  photoId: string | null;
   notes: string | null;
   createdAt: ISODate;
   updatedAt: ISODate;
@@ -89,6 +90,17 @@ export type Checkin = {
   status: CheckinStatus;
   cancelledBy: string | null;
   cancelledAt: ISODate | null;
+  /** ID unik buatan perangkat (sinkronisasi idempoten, PRD 9.4); null untuk data lama/admin. */
+  clientRef: string | null;
+};
+
+/** Foto selfie walk-in. Produksi: bucket privat + signed URL berumur pendek (CLAUDE.md). */
+export type GuestPhoto = {
+  id: string;
+  guestId: string;
+  mime: string;
+  dataBase64: string;
+  createdAt: ISODate;
 };
 
 export type UsherAccess = {

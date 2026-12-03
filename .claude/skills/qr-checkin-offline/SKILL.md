@@ -28,7 +28,8 @@ Acuan: `docs/PRD.md` M4, M5, 9.4, 10.3; tampilan: `docs/Prompt-Desain-Digivit.md
 ## Scanner
 - Kamera belakang, elemen terbesar di layar, mode gelap kontras tinggi.
 - Bila izin kamera ditolak/tidak ada kamera: tampilkan penjelasan + cara mengaktifkan, dan fallback cari tamu manual.
-- Pustaka scanner dipilih saat Tahap 3 (catat pilihannya di sini).
+- Pustaka scanner (Tahap 3): `BarcodeDetector` bawaan browser bila ada, cadangan `jsqr` (iOS Safari). Komponen: `components/usher/qr-scanner.tsx`.
+- Izin kamera ditolak / bukan HTTPS / tanpa kamera: kotak penjelasan + tombol Coba Lagi, arahkan ke Cari Nama.
 
 ## Skenario uji wajib
 - Scan ganda di perangkat sama; dua perangkat offline memindai tamu yang sama lalu sinkron.

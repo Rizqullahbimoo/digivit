@@ -39,7 +39,7 @@ export default async function EventAccessPage({ params }: PageProps<"/admin/acar
           return c ? { id: c.id, link: clientLink(c.token), canDownload: c.canDownload, hidePhone: c.hidePhone, createdLabel: fmt(c.createdAt) } : null;
         })()}
         resultsLocked={Boolean(b.order?.resultsLocked)}
-        walkin={{ enabled: e.settings.selfWalkinEnabled, link: walkinLink(e.walkinToken) }}
+        walkin={{ enabled: e.settings.selfWalkinEnabled, link: walkinLink(e.walkinToken), kioskLink: `${walkinLink(e.walkinToken)}?kiosk=1` }}
       />
     </AdminPage>
   );

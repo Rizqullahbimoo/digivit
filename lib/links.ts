@@ -1,6 +1,6 @@
 /**
  * URL publik. Domain produksi belum ditetapkan; atur lewat NEXT_PUBLIC_APP_URL.
- * Halaman tujuan (/g, /u, /c) dibangun di tahap berikutnya.
+ * Halaman /u (usher) dan /w (walk-in) ada sejak Tahap 3; /g dan /c menyusul.
  */
 export const APP_URL = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 

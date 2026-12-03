@@ -1,11 +1,9 @@
 import { randomInt, scryptSync, timingSafeEqual, randomBytes } from "node:crypto";
 import { customAlphabet } from "nanoid";
+import { SAFE_ALPHABET } from "./codes-shared";
 
-/**
- * Alfabet tanpa karakter ambigu (tanpa 0/O, 1/l/I) — CLAUDE.md & PRD F-GST-04.
- * Huruf kecil + angka agar mudah diketik ulang bila QR rusak.
- */
-export const SAFE_ALPHABET = "23456789abcdefghijkmnpqrstuvwxyz";
+// Huruf kecil + angka agar mudah diketik ulang bila QR rusak.
+export { isValidGuestCode, SAFE_ALPHABET } from "./codes-shared";
 const GUEST_CODE_LENGTH = 12;
 
 const guestCode = customAlphabet(SAFE_ALPHABET, GUEST_CODE_LENGTH);
@@ -19,10 +17,6 @@ export function generateGuestCode() {
 /** Token panjang untuk link usher, link klien, dan walk-in. */
 export function generateAccessToken() {
   return longToken();
-}
-
-export function isValidGuestCode(code: string) {
-  return code.length >= 10 && [...code].every((c) => SAFE_ALPHABET.includes(c));
 }
 
 /** PIN usher numerik 6 digit (PRD US-A08: 4–6 digit). */

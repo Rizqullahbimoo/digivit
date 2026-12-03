@@ -15,7 +15,7 @@ export function NotificationMenu({ items }: { items: NotificationItem[] }) {
         <button
           type="button"
           aria-label={count ? `Notifikasi, ${count} perlu tindakan` : "Notifikasi, tidak ada yang baru"}
-          className="focus-ring relative flex size-11 items-center justify-center rounded-button text-navy-900 hover:bg-gray-100"
+          className="btn-raised focus-ring relative flex size-11 items-center justify-center rounded-button border border-gray-200 bg-white text-navy-900 hover:bg-gray-50"
         >
           <Bell aria-hidden className="size-5" />
           {count ? (

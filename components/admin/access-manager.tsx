@@ -24,7 +24,7 @@ const STATE = {
   revoked: { label: "Dicabut", tone: "danger" },
 } as const;
 
-export function AccessManager({ eventId, ushers, client, resultsLocked, walkin }: { eventId: string; ushers: UsherView[]; client: ClientView; resultsLocked: boolean; walkin: { enabled: boolean; link: string } }) {
+export function AccessManager({ eventId, ushers, client, resultsLocked, walkin }: { eventId: string; ushers: UsherView[]; client: ClientView; resultsLocked: boolean; walkin: { enabled: boolean; link: string; kioskLink: string } }) {
   const [label, setLabel] = useState("");
   const [labelError, setLabelError] = useState<string>();
   const [creating, setCreating] = useState(false);
@@ -93,7 +93,7 @@ export function AccessManager({ eventId, ushers, client, resultsLocked, walkin }
               ))}
             </ul>
           )}
-          <p className="text-caption text-fg-muted">PIN hanya ditampilkan sekali saat dibuat dan disimpan dalam bentuk hash. Bila lupa, cabut akses lalu buat yang baru. Halaman scan usher dibangun di Tahap 3.</p>
+          <p className="text-caption text-fg-muted">PIN hanya ditampilkan sekali saat dibuat dan disimpan dalam bentuk hash. Bila lupa, cabut akses lalu buat yang baru. Saat offline, satu pintu sebaiknya memakai satu perangkat.</p>
         </CardContent>
       </Card>
 
@@ -190,7 +190,12 @@ export function AccessManager({ eventId, ushers, client, resultsLocked, walkin }
                   </Button>
                 </div>
               </div>
-              <p className="text-caption text-fg-muted">Halaman form walk-in dibangun di Tahap 3.</p>
+              <Field label="Link mode kiosk" helper="Buka di tablet meja tamu. Setelah tamu mengirim, form kembali kosong otomatis dalam 10 detik.">
+                <div className="flex gap-2">
+                  <Input readOnly value={walkin.kioskLink} onFocus={(e) => e.currentTarget.select()} />
+                  <CopyButton value={walkin.kioskLink} label="Salin link kiosk" size="icon" className="size-11 shrink-0" />
+                </div>
+              </Field>
             </>
           ) : (
             <Banner tone="info" title="Form walk-in mandiri nonaktif">

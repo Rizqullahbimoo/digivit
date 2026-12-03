@@ -7,6 +7,15 @@
 
 export const DEMO_LABEL = "DEMO";
 
+/**
+ * Token tetap untuk acara Hari-H di data contoh ("Rapat Tahunan Demo 2026") agar mudah dicoba.
+ * Usher: /u/demo-usher-hari-h, PIN 000000. Walk-in mandiri: /w/demo-walkin-hari-h.
+ * Token produksi selalu acak (generateAccessToken).
+ */
+export const DEMO_USHER_TOKEN = "demo-usher-hari-h";
+export const DEMO_USHER_PIN = "000000";
+export const DEMO_WALKIN_TOKEN = "demo-walkin-hari-h";
+
 /** Contoh harga dari prompt desain 7.4 ("hanya data demo, bukan harga paket resmi"). */
 export const DEMO_PRICING = {
   packageTotal: 5_000_000,

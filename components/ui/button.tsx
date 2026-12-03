@@ -7,14 +7,14 @@ import { Spinner } from "./spinner";
 /**
  * Tombol Digivit (prompt desain 4.1).
  * Varian: primary, secondary, tertiary, accent, danger.
+ * Semua varian tampil timbul (shadow-button): naik sedikit saat hover, turun saat ditekan.
  * Ukuran: sm 36px, md 44px, lg 52px. Ukuran sm tetap punya area sentuh 44px
  * lewat pseudo-element, sehingga aman di layar sentuh.
  */
 export const buttonVariants = cva(
   [
     "relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-button text-button",
-    "transition-[background-color,border-color,color,box-shadow,transform] duration-[120ms] ease-out",
-    "focus-ring active:translate-y-px",
+    "btn-raised ease-out focus-ring",
     "disabled:pointer-events-none aria-disabled:pointer-events-none",
     "[&_svg]:pointer-events-none [&_svg]:shrink-0",
   ],
@@ -26,7 +26,7 @@ export const buttonVariants = cva(
         secondary:
           "border border-navy-900 bg-white text-navy-900 hover:bg-gray-50 active:bg-gray-100 disabled:border-gray-300 disabled:text-gray-500 aria-disabled:border-gray-300 aria-disabled:text-gray-500",
         tertiary:
-          "bg-transparent text-navy-900 hover:bg-gray-100 active:bg-gray-200 disabled:text-gray-500 aria-disabled:text-gray-500",
+          "border border-gray-200 bg-gray-50 text-navy-900 hover:bg-gray-100 active:bg-gray-200 disabled:text-gray-500 aria-disabled:text-gray-500",
         accent:
           "bg-gold-500 text-navy-900 hover:bg-gold-600 active:bg-gold-600 disabled:bg-gray-200 disabled:text-gray-500 aria-disabled:bg-gray-200 aria-disabled:text-gray-500",
         danger:

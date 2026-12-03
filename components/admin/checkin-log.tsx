@@ -16,7 +16,7 @@ import { formatDate, formatTime, type EventTimezone } from "@/lib/format";
 import type { CheckinStatus } from "@/lib/status";
 import { ActionDialog } from "./action-dialog";
 
-type Row = Checkin & { guestName: string; institution: string | null; source: "invited" | "walkin"; usher: string };
+type Row = Checkin & { guestName: string; institution: string | null; source: "invited" | "walkin"; usher: string; hasPhoto: boolean };
 
 export function CheckinLog({ rows, timezone }: { rows: Row[]; timezone: EventTimezone }) {
   const [status, setStatus] = useState<CheckinStatus | "all">("all");
@@ -44,6 +44,11 @@ export function CheckinLog({ rows, timezone }: { rows: Row[]; timezone: EventTim
         <span className="flex flex-col">
           <span className="font-semibold text-fg">{r.guestName}</span>
           <span className="text-caption text-fg-muted">{r.institution ?? (r.source === "walkin" ? "Walk-in" : "—")}</span>
+          {r.hasPhoto ? (
+            <a href={`/api/admin/tamu/${r.guestId}/foto`} target="_blank" rel="noreferrer" className="w-fit text-caption font-semibold text-navy-900 underline underline-offset-2">
+              Lihat foto selfie
+            </a>
+          ) : null}
         </span>
       ),
     },

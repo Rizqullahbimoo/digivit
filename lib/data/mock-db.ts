@@ -9,6 +9,7 @@ import type {
   DigivitEvent,
   Guest,
   GuestCategory,
+  GuestPhoto,
   Invitation,
   Invoice,
   Order,
@@ -39,6 +40,7 @@ export type MockDb = {
   guests: Guest[];
   rsvps: Rsvp[];
   checkins: Checkin[];
+  photos: GuestPhoto[];
   ushers: UsherAccess[];
   clientAccess: ClientAccess[];
   invitations: Invitation[];

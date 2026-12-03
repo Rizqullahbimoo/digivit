@@ -33,10 +33,10 @@ import { db } from "./mock-db";
 type Result<T = undefined> = { ok: true; data?: T } | { ok: false; reason: string };
 
 let seq = 0;
-const newId = (p: string) => `${p}_${Date.now().toString(36)}${(++seq).toString(36)}`;
-const now = () => new Date().toISOString();
+export const newId = (p: string) => `${p}_${Date.now().toString(36)}${(++seq).toString(36)}`;
+export const now = () => new Date().toISOString();
 
-function audit(p: { eventId?: string | null; orderId?: string | null; actor: string; action: string; summary: string }) {
+export function audit(p: { eventId?: string | null; orderId?: string | null; actor: string; action: string; summary: string }) {
   db().audit.push({ id: newId("aud"), eventId: p.eventId ?? null, orderId: p.orderId ?? null, actor: p.actor, action: p.action, summary: p.summary, createdAt: now() });
 }
 
@@ -382,13 +382,13 @@ export function deleteEvent(id: string, adminName: string): Result {
 
 /* =========================== Tamu =========================== */
 
-type GuestInput = Pick<Guest, "name" | "institution" | "phone" | "email" | "categoryId" | "maxCompanions" | "notes">;
+export type GuestInput = Pick<Guest, "name" | "institution" | "phone" | "email" | "categoryId" | "maxCompanions" | "notes">;
 
-function insertGuest(eventId: string, g: GuestInput, source: Guest["source"] = "invited") {
+export function insertGuest(eventId: string, g: GuestInput, source: Guest["source"] = "invited") {
   const d = db();
   let code = generateGuestCode();
   while (d.guests.some((x) => x.code === code)) code = generateGuestCode();
-  const guest: Guest = { id: newId("gst"), eventId, code, source, consentAt: null, createdAt: now(), updatedAt: now(), ...g };
+  const guest: Guest = { id: newId("gst"), eventId, code, source, consentAt: null, photoId: null, createdAt: now(), updatedAt: now(), ...g };
   d.guests.push(guest);
   d.rsvps.push({ guestId: guest.id, status: "pending", companions: 0, respondedAt: null });
   return guest;

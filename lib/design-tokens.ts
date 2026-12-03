@@ -84,6 +84,9 @@ export const shadows = [
   { name: "Card", token: "shadow-card", value: "0 2px 8px rgba(15,23,42,0.04)" },
   { name: "Floating card", token: "shadow-floating", value: "0 8px 24px rgba(15,23,42,0.08)" },
   { name: "Modal", token: "shadow-modal", value: "0 20px 60px rgba(15,23,42,0.16)" },
+  { name: "Tombol timbul", token: "shadow-button", value: "inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -3px 0 rgba(15,23,42,0.22), 0 2px 4px rgba(15,23,42,0.14), 0 6px 14px rgba(15,23,42,0.12)" },
+  { name: "Tombol timbul (hover)", token: "shadow-button-hover", value: "… 0 4px 8px rgba(15,23,42,0.16), 0 10px 22px rgba(15,23,42,0.14)" },
+  { name: "Tombol ditekan", token: "shadow-button-pressed", value: "inset 0 2px 4px rgba(15,23,42,0.24)" },
 ] as const;
 
 export const breakpoints = [
@@ -110,4 +113,9 @@ export const previewColors: ColorToken[] = [
   { name: "WA Bubble", token: "wa-bubble", hex: "#DCF8C6", usage: "Gelembung pesan keluar" },
   { name: "WA Ink", token: "wa-ink", hex: "#111B21", usage: "Teks pesan" },
   { name: "WA Meta", token: "wa-meta", hex: "#4A5A63", usage: "Jam & status pesan (kontras 6,2:1)" },
+];
+
+/** Layar hasil scan usher (Tahap 3). Teks di atasnya memakai gray-900 (kontras ±10:1). */
+export const scanColors: ColorToken[] = [
+  { name: "Scan Warning", token: "scan-warning", hex: "#F2B632", usage: "Layar penuh 'QR sudah digunakan'" },
 ];

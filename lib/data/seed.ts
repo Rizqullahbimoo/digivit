@@ -3,6 +3,7 @@
  * orang, instansi, atau harga paket sungguhan. Tanggal dibuat relatif terhadap waktu server
  * dimulai agar dashboard selalu terlihat "hidup".
  */
+import { DEMO_USHER_TOKEN, DEMO_WALKIN_TOKEN } from "@/config/demo";
 import { DEMO_PACKAGES } from "@/config/demo";
 import { generateAccessToken, generateGuestCode, hashPin } from "@/lib/domain/codes";
 import { endOfLocalDay } from "@/lib/domain/dates";
@@ -158,6 +159,7 @@ export function buildSeed(now: Date): MockDb {
     guests: [],
     rsvps: [],
     checkins: [],
+    photos: [],
     ushers: [],
     clientAccess: [],
     invitations: [],
@@ -378,6 +380,7 @@ export function buildSeed(now: Date): MockDb {
     { id: id("aud"), eventId: null, orderId: "order_o6", actor: "Admin Digivit (DEMO)", action: "send_preview", summary: "Pratinjau undangan dikirim ke klien.", createdAt: iso(nowMs - 20 * H) },
   );
 
+  applyDemoTokens(db);
   return db;
 
   // ---------- helpers ----------
@@ -471,6 +474,7 @@ export function buildSeed(now: Date): MockDb {
         maxCompanions: ev.settings.defaultCompanions,
         source: "invited",
         consentAt: null,
+        photoId: null,
         notes: null,
         createdAt: iso(created),
         updatedAt: iso(created),
@@ -535,6 +539,7 @@ export function buildSeed(now: Date): MockDb {
           maxCompanions: 0,
           source: "walkin",
           consentAt: iso(t),
+          photoId: null,
           notes: null,
           createdAt: iso(t),
           updatedAt: iso(t),
@@ -580,6 +585,7 @@ export function buildSeed(now: Date): MockDb {
       status: "valid",
       cancelledBy: null,
       cancelledAt: null,
+      clientRef: null,
     };
   }
 
@@ -610,4 +616,19 @@ export function buildSeed(now: Date): MockDb {
     };
     db.invitations.push(inv);
   }
+}
+
+/** Token tetap DEMO untuk acara Hari-H agar mudah dicoba (lihat config/demo.ts). */
+function applyDemoTokens(db: MockDb) {
+  const ev = db.events.find((e) => e.orderId === "order_o9");
+  if (!ev) return;
+  ev.walkinToken = DEMO_WALKIN_TOKEN;
+  const usher = db.ushers.find((u) => u.eventId === ev.id);
+  if (usher) usher.token = DEMO_USHER_TOKEN;
+  // DEMO: sebagian tamu undangan boleh membawa 1 pendamping agar penghitung pendamping bisa dicoba.
+  db.guests
+    .filter((g) => g.eventId === ev.id && g.source === "invited")
+    .forEach((g, i) => {
+      if (i % 3 === 0) g.maxCompanions = 1;
+    });
 }
