@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert } from "lucide-react";
+import { ChevronDown, CircleAlert } from "lucide-react";
 import { createContext, useContext, useId, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -133,4 +133,62 @@ export function Input({ className, leading, trailing, ...rest }: InputProps) {
 export function Textarea({ className, rows = 4, ...rest }: ComponentProps<"textarea">) {
   const props = useControlProps(rest);
   return <textarea rows={rows} className={cn(controlBase, "min-h-24 px-3.5 py-2.5", className)} {...props} />;
+}
+
+/** Select native (aksesibel, pemilih bawaan ponsel). Gaya sama dengan Input. */
+export function Select({ className, children, ...rest }: ComponentProps<"select">) {
+  const props = useControlProps(rest);
+  return (
+    <div className="relative">
+      <select className={cn(controlBase, "h-11 appearance-none pl-3.5 pr-10", className)} {...props}>
+        {children}
+      </select>
+      <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 text-fg-muted" />
+    </div>
+  );
+}
+
+/** Checkbox dengan label; area sentuh minimal 44px. */
+export function Checkbox({
+  label,
+  description,
+  className,
+  ...props
+}: Omit<ComponentProps<"input">, "type"> & { label: ReactNode; description?: ReactNode }) {
+  const autoId = useId();
+  const id = props.id ?? `cb-${autoId}`;
+  return (
+    <label htmlFor={id} className={cn("flex min-h-11 cursor-pointer items-start gap-3 py-2", props.disabled && "cursor-not-allowed opacity-60", className)}>
+      <input
+        id={id}
+        type="checkbox"
+        className="focus-ring mt-0.5 size-5 shrink-0 cursor-pointer rounded border-border-strong accent-navy-900"
+        {...props}
+      />
+      <span className="flex flex-col gap-0.5">
+        <span className="text-body-sm font-medium text-fg">{label}</span>
+        {description ? <span className="text-caption text-fg-muted">{description}</span> : null}
+      </span>
+    </label>
+  );
+}
+
+/** Pilihan tunggal; kelompokkan dalam <fieldset> dengan <legend>. */
+export function Radio({
+  label,
+  description,
+  className,
+  ...props
+}: Omit<ComponentProps<"input">, "type"> & { label: ReactNode; description?: ReactNode }) {
+  const autoId = useId();
+  const id = props.id ?? `rb-${autoId}`;
+  return (
+    <label htmlFor={id} className={cn("flex min-h-11 cursor-pointer items-start gap-3 py-2", props.disabled && "cursor-not-allowed opacity-60", className)}>
+      <input id={id} type="radio" className="focus-ring mt-0.5 size-5 shrink-0 cursor-pointer accent-navy-900" {...props} />
+      <span className="flex flex-col gap-0.5">
+        <span className="text-body-sm font-medium text-fg">{label}</span>
+        {description ? <span className="text-caption text-fg-muted">{description}</span> : null}
+      </span>
+    </label>
+  );
 }

@@ -12,11 +12,14 @@ urutan kerja → instruksi founder per tahap. Konflik lain: catat dan tanyakan k
 - Next.js 16 (App Router) + TypeScript (strict), Tailwind CSS v4 (token di `app/globals.css`), komponen gaya shadcn/ui di atas `radix-ui`
 - lucide-react (ikon), class-variance-authority + tailwind-merge (`cn`), sonner (toast)
 - Rencana (belum dipasang): Supabase (Postgres, Auth, Storage privat, Realtime, region Singapura), Vercel, Midtrans, WhatsApp Cloud API, Resend
-- Rencana: Zod (validasi), nanoid (kode), @react-pdf/renderer (PDF), SheetJS/ExcelJS (Excel), Vitest, Playwright
+- Terpasang (Tahap 2): Zod 4 (validasi), ExcelJS (impor/ekspor), @react-pdf/renderer (PDF laporan), qrcode (PNG QR), Vitest
+- Rencana: nanoid (kode, saat DB tersambung), Playwright
 
 ## Perintah
 - `npm run dev` | `npm run build` | `npm run lint` | `npm run typecheck`
-- Belum dipasang: `npm test` (Vitest), `npm run e2e` (Playwright), `npx supabase ...`
+- `npm test` (Vitest, tes logika di `lib/domain/*.test.ts`)
+- Belum dipasang: `npm run e2e` (Playwright), `npx supabase ...`
+- Build pertama tanpa cache bisa kehabisan memori di langkah TypeScript; ulangi atau pakai `NODE_OPTIONS=--max-old-space-size=6144`
 
 ## Struktur
 - `app/design-system` halaman pratinjau design system (Tahap 1)
@@ -24,7 +27,13 @@ urutan kerja → instruksi founder per tahap. Konflik lain: catat dan tanyakan k
 - `lib/design-tokens.ts` daftar token (cermin `app/globals.css`), `lib/status.ts` SUMBER TUNGGAL semua status (kode enum, label, transisi pesanan PRD 4.3), `lib/demo/` data DEMO
 - `config/demo.ts` data demo yang mudah diganti (harga/paket belum diputuskan founder)
 - `public/brand/` file SVG logo statis; `app/icon.svg` favicon
-- Rencana: `app/(admin)/admin/...`, `app/(klien)/klien/...`, `app/u/...` usher, `app/g/[kode]` QR tamu, `app/i/[slug]` undangan, `app/w/[token]` walk-in, `app/api/webhooks/{midtrans,whatsapp}`, `lib/` logika bisnis, `supabase/migrations/`, `templates/undangan/`
+- `app/(admin)/admin/(panel)/...` panel admin (Tahap 2, data DEMO); `app/(admin)/admin/masuk` login DEMO (tanpa shell)
+- `app/api/admin/...` route handler QR PNG, template impor, ekspor xlsx/pdf/csv
+- `components/admin/` shell, tabel, form, dialog panel admin
+- `lib/domain/` logika murni + tes (transisi aksi admin, filter tamu, template, label); `lib/data/` lapisan data DEMO di memori (`mock-db`, `seed`, `repo` baca, `mutations` tulis, `excel`, `report-pdf`) — diganti Supabase di Tahap 6
+- `lib/actions/admin.ts` server action (validasi Zod, `requireAdmin()` stub DEMO di `lib/auth.ts`)
+- `lib/messaging/` `MessagingService` + `MockMessagingService` (env `MESSAGING_PROVIDER`); `lib/links.ts` pembuat link /g /u /c /w (env `NEXT_PUBLIC_APP_URL`)
+- Rencana: `app/(klien)/klien/...`, `app/u/...` usher, `app/g/[kode]` QR tamu, `app/i/[slug]` undangan, `app/w/[token]` walk-in, `app/api/webhooks/{midtrans,whatsapp}`, `lib/` logika bisnis, `supabase/migrations/`, `templates/undangan/`
 
 ## Aturan yang tidak boleh dilanggar
 - Semua tabel punya RLS aktif. Jangan pernah memakai service role key di kode klien/browser.

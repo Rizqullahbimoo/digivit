@@ -17,8 +17,28 @@ export const DEMO_PACKAGES = [
   {
     id: "demo-paket-a",
     name: "Paket Contoh A",
+    description: "Contoh paket menengah (DEMO).",
     price: 5_000_000,
     maxInvites: 300,
+    features: ["Contoh fasilitas 1", "Contoh fasilitas 2", "Contoh fasilitas 3"],
+    isRecommended: true,
+  },
+  {
+    id: "demo-paket-b",
+    name: "Paket Contoh B",
+    description: "Contoh paket kecil (DEMO).",
+    price: 3_000_000,
+    maxInvites: 150,
     features: ["Contoh fasilitas 1", "Contoh fasilitas 2"],
+    isRecommended: false,
+  },
+  {
+    id: "demo-paket-c",
+    name: "Paket Contoh C",
+    description: "Contoh paket besar (DEMO).",
+    price: 8_500_000,
+    maxInvites: 600,
+    features: ["Contoh fasilitas 1", "Contoh fasilitas 2", "Contoh fasilitas 3", "Contoh fasilitas 4"],
+    isRecommended: false,
   },
 ] as const;

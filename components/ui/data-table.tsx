@@ -103,7 +103,7 @@ export function DataTable<T>({
   return (
     <div className="flex flex-col gap-4">
       {showToolbar ? (
-        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
           {searchText ? (
             <div className="md:w-80">
               <label className="sr-only" htmlFor={`search-${caption}`}>

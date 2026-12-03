@@ -67,6 +67,12 @@
   --color-border-strong: #8391a6; /* batas kontrol form, ≥3:1 di putih */
   --color-ring: var(--color-navy-800);
 
+  /* Pratinjau pesan WhatsApp di konsol broadcast (meniru tampilan WhatsApp agar mudah dikenali) */
+  --color-wa-wallpaper: #e5ddd5;
+  --color-wa-bubble: #dcf8c6;
+  --color-wa-ink: #111b21;
+  --color-wa-meta: #4a5a63;
+
   /* ---------- Radius (bagian 3.5) ---------- */
   --radius-input: 8px;
   --radius-button: 10px;
@@ -237,6 +243,16 @@
 }
 
 /* Fokus keyboard yang terlihat & konsisten */
+/* Perluas area sentuh tautan teks (mis. di tabel) ke ≥44px tanpa mengubah tata letak. */
+@utility tap-target {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem -0.25rem;
+  }
+}
+
 @utility focus-ring {
   outline: none;
   &:focus-visible {

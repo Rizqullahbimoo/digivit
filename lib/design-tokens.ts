@@ -100,3 +100,14 @@ export const motion = [
   { name: "Smooth", ms: 300, usage: "Transisi halaman/layout" },
   { name: "Editorial", ms: 500, usage: "Pembuka undangan" },
 ] as const;
+
+/**
+ * Warna khusus pratinjau pesan WhatsApp di konsol broadcast (Tahap 2).
+ * Hanya untuk meniru tampilan chat; bukan bagian palet brand.
+ */
+export const previewColors: ColorToken[] = [
+  { name: "WA Wallpaper", token: "wa-wallpaper", hex: "#E5DDD5", usage: "Latar pratinjau chat" },
+  { name: "WA Bubble", token: "wa-bubble", hex: "#DCF8C6", usage: "Gelembung pesan keluar" },
+  { name: "WA Ink", token: "wa-ink", hex: "#111B21", usage: "Teks pesan" },
+  { name: "WA Meta", token: "wa-meta", hex: "#4A5A63", usage: "Jam & status pesan (kontras 6,2:1)" },
+];

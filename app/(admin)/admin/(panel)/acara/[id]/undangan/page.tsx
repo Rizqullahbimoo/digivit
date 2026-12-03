@@ -1,0 +1,51 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { InvitationEditor } from "@/components/admin/invitation-editor";
+import { AdminPage } from "@/components/admin/page-header";
+import { getEventBundle } from "@/lib/data/repo";
+import { toLocalInput } from "@/lib/domain/dates";
+import { TEMPLATES } from "@/lib/domain/templates";
+
+export const metadata: Metadata = { title: "Undangan Acara" };
+
+export default async function EventInvitationPage({ params }: PageProps<"/admin/acara/[id]/undangan">) {
+  const { id } = await params;
+  const b = await getEventBundle(id);
+  if (!b) notFound();
+  const e = b.event;
+  const inv = b.invitation;
+  const sample = b.guests.find((g) => g.source === "invited")?.name ?? "Nama Tamu";
+  return (
+    <AdminPage>
+      <div>
+        <h2 className="text-h3 text-fg">Undangan Online</h2>
+        <p className="text-body-sm text-fg-muted">Template bersifat tetap. Admin mengisi teks, jadwal, dan memilih warna yang disediakan template; tidak ada editor bebas.</p>
+      </div>
+      <InvitationEditor
+        eventId={e.id}
+        timezone={e.timezone}
+        templates={TEMPLATES}
+        status={inv?.status ?? "draft"}
+        requestedTemplateId={b.order?.requestedTemplateId ?? null}
+        orderStatus={b.order?.status ?? null}
+        sampleGuest={sample}
+        venue={{ name: e.venueName, address: e.venueAddress, mapUrl: e.mapUrl }}
+        initial={{
+          templateId: inv?.templateId ?? b.order?.requestedTemplateId ?? (e.type === "formal" ? "formal-corporate" : "elegant-classic"),
+          paletteId: inv?.content.paletteId ?? "bawaan",
+          title: inv?.content.title ?? (e.type === "wedding" ? "The Wedding of" : "Undangan"),
+          hosts: inv?.content.hosts ?? e.name,
+          greeting: inv?.content.greeting ?? "",
+          extraInfo: inv?.content.extraInfo ?? "",
+          rsvpDeadlineLocal: inv?.rsvpDeadline ? toLocalInput(inv.rsvpDeadline, e.timezone) : "",
+          sessions: (inv?.content.sessions.length ? inv.content.sessions : [{ id: "s1", name: "Acara", startsAt: e.startsAt, place: e.venueName }]).map((s) => ({
+            id: s.id,
+            name: s.name,
+            startsAtLocal: toLocalInput(s.startsAt, e.timezone),
+            place: s.place,
+          })),
+        }}
+      />
+    </AdminPage>
+  );
+}

@@ -1,0 +1,60 @@
+import "server-only";
+import type {
+  AuditLog,
+  Broadcast,
+  BroadcastRecipient,
+  Checkin,
+  Client,
+  ClientAccess,
+  DigivitEvent,
+  Guest,
+  GuestCategory,
+  Invitation,
+  Invoice,
+  Order,
+  OrderStatusLog,
+  Package,
+  Payment,
+  Rsvp,
+  UsherAccess,
+  VendorSettings,
+} from "@/lib/domain/types";
+import { buildSeed } from "./seed";
+
+/**
+ * BASIS DATA DEMO di memori server — BUKAN PRODUKSI.
+ * Data hilang saat server dimulai ulang. Akan diganti Supabase (lihat lib/data/repo.ts).
+ */
+export type MockDb = {
+  vendorId: string;
+  settings: VendorSettings;
+  packages: Package[];
+  clients: Client[];
+  orders: Order[];
+  orderLogs: OrderStatusLog[];
+  payments: Payment[];
+  invoices: Invoice[];
+  events: DigivitEvent[];
+  categories: GuestCategory[];
+  guests: Guest[];
+  rsvps: Rsvp[];
+  checkins: Checkin[];
+  ushers: UsherAccess[];
+  clientAccess: ClientAccess[];
+  invitations: Invitation[];
+  broadcasts: Broadcast[];
+  recipients: BroadcastRecipient[];
+  audit: AuditLog[];
+  seq: { order: number; invoice: number };
+};
+
+const g = globalThis as typeof globalThis & { __digivitMockDb?: MockDb };
+
+export function db(): MockDb {
+  if (!g.__digivitMockDb) g.__digivitMockDb = buildSeed(new Date());
+  return g.__digivitMockDb;
+}
+
+export function resetDb() {
+  g.__digivitMockDb = buildSeed(new Date());
+}

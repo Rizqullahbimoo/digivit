@@ -130,6 +130,18 @@ export const PAYMENT_STATUS = {
   paid: { label: "Lunas", tone: "success", description: "Seluruh tagihan terverifikasi" },
 } as const satisfies Record<string, StatusDef>;
 
+/**
+ * Nasib DP setelah pesanan berhenti (ditolak/dibatalkan). Keputusan founder 2026-12-03:
+ * - dibatalkan klien → DP hangus (PRD 4.4, F-PAY-09);
+ * - ditolak/dibatalkan pihak Digivit → "perlu ditinjau" admin, tidak otomatis hangus;
+ *   bila bukan kesalahan klien → dikembalikan penuh.
+ */
+export const DP_RESOLUTION = {
+  needs_review: { label: "DP Perlu Ditinjau", tone: "warning", description: "Pesanan dihentikan Digivit; tentukan DP dikembalikan atau hangus" },
+  refunded: { label: "DP Dikembalikan", tone: "info", description: "DP dikembalikan penuh ke klien" },
+  forfeited: { label: "DP Hangus", tone: "neutral", description: "DP tidak dikembalikan (pembatalan/kesalahan klien)" },
+} as const satisfies Record<string, StatusDef>;
+
 /** Status satu transaksi pembayaran (tabel payments). */
 export const PAYMENT_TRANSACTION_STATUS = {
   pending: { label: "Menunggu Pembayaran", tone: "neutral", description: "Tagihan dibuat" },
@@ -175,6 +187,7 @@ export const CHECKIN_STATUS = {
 
 export type PaymentStatus = keyof typeof PAYMENT_STATUS;
 export type PaymentTransactionStatus = keyof typeof PAYMENT_TRANSACTION_STATUS;
+export type DpResolution = keyof typeof DP_RESOLUTION;
 export type InvitationStatus = keyof typeof INVITATION_STATUS;
 export type BroadcastStatus = keyof typeof BROADCAST_STATUS;
 export type DeliveryStatus = keyof typeof DELIVERY_STATUS;
