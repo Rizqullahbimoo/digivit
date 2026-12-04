@@ -103,11 +103,19 @@ export function PaymentsBoard({ payments, nearOrders, initialTab }: { payments: 
                     </div>
                     <Badge tone="info">{TYPE[p.type]}</Badge>
                   </div>
-                  <div className="flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-card border border-dashed border-border-strong bg-gray-50 text-center text-caption text-fg-muted">
-                    <FileImage aria-hidden className="size-8" />
-                    Bukti bayar (DEMO)
-                    <span className="max-w-56">Di produksi ditampilkan dari bucket privat lewat signed URL berumur pendek.</span>
-                  </div>
+                  {p.hasProof ? (
+                    <a href={`/api/admin/pembayaran/${p.id}/bukti`} target="_blank" rel="noopener" className="focus-ring group relative block aspect-[4/3] overflow-hidden rounded-card border border-border bg-gray-50">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- gambar privat lewat route admin */}
+                      <img src={`/api/admin/pembayaran/${p.id}/bukti`} alt={`Bukti bayar ${p.order.orderNumber}`} className="size-full object-contain" loading="lazy" />
+                      <span className="absolute inset-x-0 bottom-0 bg-navy-900/80 px-3 py-2 text-caption font-semibold text-white">Buka ukuran penuh</span>
+                    </a>
+                  ) : (
+                    <div className="flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-card border border-dashed border-border-strong bg-gray-50 text-center text-caption text-fg-muted">
+                      <FileImage aria-hidden className="size-8" />
+                      Bukti bayar contoh (DEMO)
+                      <span className="max-w-56">Data seed tidak menyertakan gambar. Bukti dari portal klien tampil di sini.</span>
+                    </div>
+                  )}
                   <dl className="grid grid-cols-2 gap-3 text-body-sm">
                     <div>
                       <dt className="text-caption text-fg-muted">Nominal seharusnya</dt>

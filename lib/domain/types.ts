@@ -198,7 +198,66 @@ export type Client = {
   phone: string;
   email: string;
   institution: string | null;
+  /** Akun portal klien (keputusan founder 2026-12-04: email + kata sandi). null = belum punya akun. */
+  passwordHash: string | null;
   createdAt: ISODate;
+};
+
+/** Token atur ulang kata sandi sekali pakai. Disimpan hash-nya saja. */
+export type PasswordReset = {
+  id: string;
+  clientId: string;
+  tokenHash: string;
+  expiresAt: ISODate;
+  usedAt: ISODate | null;
+  createdAt: ISODate;
+};
+
+/** Sesi acara tambahan (mis. akad & resepsi). Sesi pertama = `startsAt` pesanan. */
+export type OrderSession = { name: string; startsAt: ISODate; place: string };
+
+/** Foto untuk undangan yang diunggah klien saat memesan (PRD US-K04). DEMO: di memori. */
+export type OrderPhoto = {
+  id: string;
+  clientId: string;
+  orderId: string | null;
+  draftId: string | null;
+  mime: string;
+  dataBase64: string;
+  createdAt: ISODate;
+};
+
+/**
+ * Draf form pemesanan klien (PRD F-ORD-02: tersimpan otomatis). Pesanan baru dibuat
+ * (Draf → Menunggu DP) saat form dikirim, sehingga draf tidak mengotori antrean admin.
+ */
+export type OrderDraft = {
+  id: string;
+  clientId: string;
+  step: number;
+  data: OrderFormDraftData;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+};
+
+export type OrderFormDraftData = {
+  booker: { name: string; email: string; phone: string; institution: string };
+  event: {
+    name: string;
+    type: EventType | "";
+    date: string; // YYYY-MM-DD, waktu lokal acara
+    time: string; // HH:MM
+    timezone: EventTimezone;
+    venueName: string;
+    venueAddress: string;
+    mapUrl: string;
+    notes: string;
+    sessions: { name: string; date: string; time: string; place: string }[];
+  };
+  packageId: string;
+  templateId: TemplateId | "";
+  photoIds: string[];
+  guests: DraftGuest[];
 };
 
 export type OrderEventDetails = {
@@ -210,6 +269,8 @@ export type OrderEventDetails = {
   venueAddress: string;
   mapUrl: string;
   notes: string;
+  /** Sesi tambahan selain sesi utama (opsional). */
+  sessions?: OrderSession[];
 };
 
 export type DraftGuest = {
@@ -237,6 +298,8 @@ export type Order = {
   eventId: string | null;
   cancellationTermsAcceptedAt: ISODate | null;
   previewApprovedAt: ISODate | null;
+  /** Jumlah permintaan revisi pratinjau oleh klien (maks. 3, keputusan founder 2026-12-04). */
+  previewRevisionCount: number;
   adminNotes: string;
   isNew: boolean;
   /** F-ORD-09: pesanan dibuat admin atas nama klien. */
@@ -277,6 +340,28 @@ export type Payment = {
   confirmedBy: string | null;
   confirmedAt: ISODate | null;
   createdAt: ISODate;
+};
+
+/** Bukti bayar QRIS statis. Produksi: bucket privat + signed URL berumur pendek. */
+export type PaymentProof = {
+  id: string;
+  paymentId: string;
+  mime: string;
+  dataBase64: string;
+  createdAt: ISODate;
+};
+
+/**
+ * Transaksi di payment gateway (Midtrans `order_id`). Satu tagihan bisa punya beberapa
+ * percobaan; tagihan baru lunas hanya dari notifikasi bertanda tangan valid.
+ */
+export type GatewayTransaction = {
+  id: string; // order_id di gateway, mis. DGV-2612-0001-DP-1
+  paymentId: string;
+  amount: number;
+  status: "pending" | "paid" | "expired" | "failed";
+  createdAt: ISODate;
+  updatedAt: ISODate;
 };
 
 export type Invoice = {
@@ -325,6 +410,10 @@ export type AuditLog = {
 
 export type VendorSettings = {
   vendorName: string;
+  /** Alamat usaha, dicantumkan di invoice (keputusan founder 2026-12-05). */
+  vendorAddress: string;
+  /** NPWP opsional; kosong = tidak dicantumkan (usaha belum PKP). */
+  vendorNpwp: string;
   adminName: string;
   adminEmail: string;
   contactWhatsapp: string;

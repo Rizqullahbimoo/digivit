@@ -3,6 +3,7 @@ import { generateAccessToken, generateGuestCode, generatePin, hashPin } from "@/
 import { endOfLocalDay } from "@/lib/domain/dates";
 import type { ValidatedRow } from "@/lib/domain/guests";
 import { ACTION_TARGET, broadcastEligibility, dpResolutionOnStop, formatOrderNumber, guardAdminAction, guardDpReview, type AdminOrderAction, type StoppedBy } from "@/lib/domain/orders";
+import { dpDueAt } from "@/lib/domain/client-portal";
 import { computeDp, derivePaymentStatus, settlementDueDates } from "@/lib/domain/payments";
 import { normalizePhone } from "@/lib/domain/phone";
 import type {
@@ -14,6 +15,7 @@ import type {
   InvitationContent,
   Order,
   Package,
+  Payment,
   TemplateId,
   VendorSettings,
 } from "@/lib/domain/types";
@@ -40,7 +42,7 @@ export function audit(p: { eventId?: string | null; orderId?: string | null; act
   db().audit.push({ id: newId("aud"), eventId: p.eventId ?? null, orderId: p.orderId ?? null, actor: p.actor, action: p.action, summary: p.summary, createdAt: now() });
 }
 
-function setOrderStatus(order: Order, to: OrderStatus, actor: "admin" | "klien" | "sistem", note: string | null) {
+export function setOrderStatus(order: Order, to: OrderStatus, actor: "admin" | "klien" | "sistem", note: string | null) {
   db().orderLogs.push({ id: newId("log"), orderId: order.id, fromStatus: order.status, toStatus: to, actor, note, createdAt: now() });
   order.status = to;
   order.updatedAt = now();
@@ -85,7 +87,7 @@ export function applyOrderAction(orderId: string, action: AdminOrderAction, note
  * yang belum dibayar. Bukti QRIS yang masih menunggu verifikasi dibiarkan agar admin
  * tetap memeriksa apakah dana sudah masuk.
  */
-function stopOrder(order: Order, action: "reject" | "cancel", by: StoppedBy, note: string) {
+export function stopOrder(order: Order, action: "reject" | "cancel", by: StoppedBy, note: string) {
   const d = db();
   order.stoppedBy = by;
   order.dpResolution = dpResolutionOnStop(order, action, by);
@@ -149,7 +151,7 @@ export function createOrderByAdmin(input: AdminOrderInput, adminName: string): R
   let client = input.client.existingId ? d.clients.find((c) => c.id === input.client.existingId) : undefined;
   if (input.client.existingId && !client) return { ok: false, reason: "Klien tidak ditemukan." };
   if (!client) {
-    client = { id: newId("cli"), vendorId: d.vendorId, name: input.client.name, phone: input.client.phone, email: input.client.email, institution: input.client.institution, createdAt: now() };
+    client = { id: newId("cli"), vendorId: d.vendorId, name: input.client.name, phone: input.client.phone, email: input.client.email, institution: input.client.institution, passwordHash: null, createdAt: now() };
     d.clients.push(client);
   }
 
@@ -173,6 +175,7 @@ export function createOrderByAdmin(input: AdminOrderInput, adminName: string): R
     eventId: null,
     cancellationTermsAcceptedAt: now(),
     previewApprovedAt: null,
+    previewRevisionCount: 0,
     adminNotes: `Dibuat oleh ${adminName} atas nama klien.`,
     isNew: false,
     createdBy: "admin",
@@ -188,15 +191,30 @@ export function createOrderByAdmin(input: AdminOrderInput, adminName: string): R
   d.orderLogs.push({ id: newId("log"), orderId: order.id, fromStatus: null, toStatus: "draft", actor: "admin", note: "Dibuat admin atas nama klien.", createdAt: now() });
   setOrderStatus(order, "awaiting_dp", "sistem", "Form terkirim, tagihan DP dibuat.");
 
-  // Tagihan & invoice DP (PRD 4.4). Batas bayar DP belum diputuskan PRD — DEMO: 2 hari, sama dengan data contoh.
-  const due = new Date(t.getTime() + 2 * 86_400_000).toISOString();
-  const payId = newId("pay");
-  d.payments.push({ id: payId, orderId: order.id, type: "dp", method: input.dpMethod, amount: order.dpAmount, dueAt: due, finalDueAt: null, proofUploaded: false, gatewayRef: null, status: "pending", rejectionReason: null, confirmedBy: null, confirmedAt: null, createdAt: now() });
-  d.seq.invoice += 1;
-  d.invoices.push({ id: newId("inv"), invoiceNumber: `INV/DGV/${t.getUTCFullYear()}/${String(t.getUTCMonth() + 1).padStart(2, "0")}/${String(d.seq.invoice).padStart(4, "0")}`, orderId: order.id, paymentId: payId, type: "dp", amount: order.dpAmount, dueAt: due, status: "unpaid", issuedAt: now(), paidAt: null });
+  // Tagihan & invoice DP (PRD 4.4). Batas bayar DP 2 × 24 jam (keputusan founder 2026-12-04).
+  createDpBill(order, input.dpMethod, t);
 
   audit({ orderId: order.id, actor: adminName, action: "order_created_by_admin", summary: `Pesanan ${order.orderNumber} dibuat atas nama ${client.name}.` });
   return { ok: true, data: { orderId: order.id } };
+}
+
+/** Tagihan + invoice DP saat form terkirim (PRD 4.4). Batas bayar 2 × 24 jam (keputusan founder 2026-12-04). */
+export function createDpBill(order: Order, method: Payment["method"], submittedAt: Date) {
+  const due = dpDueAt(submittedAt);
+  const payId = newId("pay");
+  db().payments.push({ id: payId, orderId: order.id, type: "dp", method, amount: order.dpAmount, dueAt: due, finalDueAt: null, proofUploaded: false, gatewayRef: null, status: "pending", rejectionReason: null, confirmedBy: null, confirmedAt: null, createdAt: now() });
+  issueInvoice(order, payId, "dp", order.dpAmount, due);
+}
+
+/**
+ * Invoice terbit sekali dan tidak diubah (skill invoice-pdf). Nomor berurutan dari counter
+ * DEMO; di Supabase dari sequence database. Format INV/DGV/YYYY/MM/NNNN = [Asumsi] PRD.
+ */
+export function issueInvoice(order: Order, paymentId: string, type: "dp" | "settlement", amount: number, dueAt: string) {
+  const d = db();
+  const t = new Date();
+  d.seq.invoice += 1;
+  d.invoices.push({ id: newId("inv"), invoiceNumber: `INV/DGV/${t.getUTCFullYear()}/${String(t.getUTCMonth() + 1).padStart(2, "0")}/${String(d.seq.invoice).padStart(4, "0")}`, orderId: order.id, paymentId, type, amount, dueAt, status: "unpaid", issuedAt: now(), paidAt: null });
 }
 
 /** PRD US-A13 / F-ORD-06: pesanan disetujui → acara & daftar tamu dibuat otomatis. */
@@ -269,7 +287,6 @@ export function verifyQrisPayment(paymentId: string, decision: "approve" | "reje
   if (decision === "reject" && reason.trim().length < 5) return { ok: false, reason: "Alasan penolakan wajib diisi." };
 
   const order = d.orders.find((o) => o.id === p.orderId)!;
-  const invoice = d.invoices.find((i) => i.paymentId === p.id);
   const label = p.type === "dp" ? "DP" : "pelunasan";
 
   if (decision === "reject") {
@@ -281,16 +298,36 @@ export function verifyQrisPayment(paymentId: string, decision: "approve" | "reje
     return { ok: true };
   }
 
+  // Tanggal bayar = saat klien mengunggah bukti (perkiraan terbaik waktu transfer QRIS).
+  const proofAt = d.paymentProofs.find((x) => x.paymentId === p.id)?.createdAt ?? null;
+  markPaymentPaid(p, adminName, proofAt);
+  audit({ orderId: order.id, eventId: order.eventId, actor: adminName, action: "payment_verified", summary: `Pembayaran ${label} ${order.orderNumber} diverifikasi manual (QRIS statis).` });
+  return { ok: true };
+}
+
+/**
+ * Tagihan terbayar — dipanggil HANYA dari verifikasi admin (QRIS statis) atau notifikasi
+ * gateway bertanda tangan valid. Aturan PRD 4.4: invoice lunas, status pembayaran diturunkan
+ * ulang, DP → tagihan pelunasan terbit, lunas → hasil buku tamu dibuka.
+ */
+export function markPaymentPaid(p: Payment, confirmedBy: string, paidAt?: string | null) {
+  const d = db();
+  const order = d.orders.find((o) => o.id === p.orderId)!;
   p.status = "paid";
-  p.confirmedBy = adminName;
+  p.confirmedBy = confirmedBy;
   p.confirmedAt = now();
+  // Invoice langsung lunas, dengan tanggal bayar SEBENARNYA (waktu settlement gateway / unggah
+  // bukti QRIS), bukan waktu dikonfirmasi. Pelunasan lebih awal dari H-1 boleh (founder 2026-12-05).
+  const invoice = d.invoices.find((i) => i.paymentId === p.id);
   if (invoice) {
     invoice.status = "paid";
-    invoice.paidAt = now();
+    invoice.paidAt = paidAt ?? now();
   }
   order.paymentStatus = derivePaymentStatus(d.payments.filter((x) => x.orderId === order.id));
   order.updatedAt = now();
 
+  // DP masuk lewat gateway: Menunggu DP → Menunggu verifikasi (PRD 4.3). QRIS sudah pindah saat bukti diunggah.
+  if (p.type === "dp" && order.status === "awaiting_dp") setOrderStatus(order, "awaiting_verification", "sistem", "DP terverifikasi otomatis lewat payment gateway.");
   // Setelah DP terverifikasi: buat tagihan & invoice pelunasan (PRD 4.4).
   if (p.type === "dp" && !d.payments.some((x) => x.orderId === order.id && x.type === "settlement")) {
     createSettlementBill(order);
@@ -300,8 +337,6 @@ export function verifyQrisPayment(paymentId: string, decision: "approve" | "reje
     order.resultsLocked = false;
     if (order.status === "results_held") setOrderStatus(order, "completed", "sistem", "Pelunasan terverifikasi, hasil buku tamu dibuka.");
   }
-  audit({ orderId: order.id, eventId: order.eventId, actor: adminName, action: "payment_verified", summary: `Pembayaran ${label} ${order.orderNumber} diverifikasi manual (QRIS statis).` });
-  return { ok: true };
 }
 
 function createSettlementBill(order: Order) {
@@ -309,9 +344,7 @@ function createSettlementBill(order: Order) {
   const due = settlementDueDates(order.eventDetails.startsAt, order.eventDetails.timezone);
   const payId = newId("pay");
   d.payments.push({ id: payId, orderId: order.id, type: "settlement", method: "gateway", amount: order.totalAmount - order.dpAmount, dueAt: due.dueAt, finalDueAt: due.finalDueAt, proofUploaded: false, gatewayRef: null, status: "pending", rejectionReason: null, confirmedBy: null, confirmedAt: null, createdAt: now() });
-  d.seq.invoice += 1;
-  const t = new Date();
-  d.invoices.push({ id: newId("inv"), invoiceNumber: `INV/DGV/${t.getUTCFullYear()}/${String(t.getUTCMonth() + 1).padStart(2, "0")}/${String(d.seq.invoice).padStart(4, "0")}`, orderId: order.id, paymentId: payId, type: "settlement", amount: order.totalAmount - order.dpAmount, dueAt: due.dueAt, status: "unpaid", issuedAt: now(), paidAt: null });
+  issueInvoice(order, payId, "settlement", order.totalAmount - order.dpAmount, due.dueAt);
 }
 
 /* =========================== Acara =========================== */

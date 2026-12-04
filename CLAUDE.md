@@ -18,7 +18,7 @@ urutan kerja → instruksi founder per tahap. Konflik lain: catat dan tanyakan k
 
 ## Perintah
 - `npm run dev` | `npm run build` | `npm run lint` | `npm run typecheck`
-- `npm test` (Vitest, tes logika di `lib/domain/*.test.ts`)
+- `npm test` (Vitest, tes logika di `lib/domain/*.test.ts` dan alur data DEMO di `lib/data/*.test.ts`)
 - Belum dipasang: `npm run e2e` (Playwright), `npx supabase ...`
 - Build pertama tanpa cache bisa kehabisan memori di langkah TypeScript; ulangi atau pakai `NODE_OPTIONS=--max-old-space-size=6144`
 
@@ -38,7 +38,12 @@ urutan kerja → instruksi founder per tahap. Konflik lain: catat dan tanyakan k
 - `components/usher/` pemindai, layar hasil, cari tamu, form walk-in, aplikasi usher; `components/walkin/` form mandiri + terima kasih
 - `lib/usher/` sisi browser: IndexedDB (`local-store`), hook `use-usher` (antrean + sinkron), protokol; `public/usher-sw.js` service worker (scope `/u/`, aktif di build produksi)
 - `lib/usher-session.ts` cookie sesi usher (HMAC); `lib/data/checkins.ts` scan/sinkron/walk-in sisi server; `lib/domain/checkin.ts` aturan scan & konflik (dites)
-- Rencana: `app/(klien)/klien/...`, `app/g/[kode]` QR tamu, `app/i/[slug]` undangan, `app/api/webhooks/{midtrans,whatsapp}`, `lib/` logika bisnis, `supabase/migrations/`, `templates/undangan/`
+- Portal klien (Tahap 4): `app/klien/(auth)/{masuk,daftar,lupa-sandi,atur-sandi/[token]}`, `app/klien/(portal)/...` (beranda, pesanan, pesanan/baru, pesanan/[id]/{bayar,pratinjau,tamu,kehadiran,ubah}, bayar/simulasi/[gid], profil); route `app/klien/{invoice,foto,ekspor,template-tamu}`
+- `app/c/[token]` link pantau kehadiran (read-only), `app/paket` katalog paket publik, `app/api/webhooks/midtrans` webhook gateway
+- `components/client/` shell, form pemesanan (`order-form/`), pembayaran, pratinjau, daftar tamu, papan kehadiran; `components/invitation/invitation-preview.tsx` pratinjau undangan bersama admin & klien
+- `lib/client-session.ts` sesi klien (cookie HMAC path /klien, `requireClient()`); `lib/actions/client.ts` server action klien; `lib/data/client-portal.ts` tulis (kepemilikan dicek per `clientId`), `lib/data/client-repo.ts` baca; `lib/data/invoice-pdf.tsx`
+- `lib/payments/gateway.ts` abstraksi gateway (`PAYMENT_PROVIDER=mock` = SIMULASI DEMO); `lib/domain/{client-portal,order-form,gateway,password,password-rules,images}.ts` logika murni + tes
+- Rencana: `app/g/[kode]` QR tamu, `app/i/[slug]` undangan, `app/api/webhooks/whatsapp`, `supabase/migrations/`, `templates/undangan/`
 
 ## Aturan yang tidak boleh dilanggar
 - Semua tabel punya RLS aktif. Jangan pernah memakai service role key di kode klien/browser.

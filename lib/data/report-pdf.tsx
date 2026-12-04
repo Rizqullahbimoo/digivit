@@ -12,7 +12,7 @@ import type { ExportRow } from "./excel";
 // Jangan memenggal kata Bahasa Indonesia dengan aturan hyphenation bahasa Inggris.
 Font.registerHyphenationCallback((word) => [word]);
 
-const GRAY = { 50: "#F8FAFC", 200: "#E2E8F0", 600: "#475569", 900: "#0F172A" };
+export const GRAY = { 50: "#F8FAFC", 200: "#E2E8F0", 600: "#475569", 900: "#0F172A" };
 
 const s = StyleSheet.create({
   page: { paddingTop: 36, paddingBottom: 56, paddingHorizontal: 36, fontSize: 9, fontFamily: "Helvetica", color: GRAY[900] },
@@ -41,7 +41,7 @@ const COLS: { key: keyof ExportRow | "no"; label: string; w: string }[] = [
   { key: "checkedInAt", label: "Jam Hadir", w: "11%" },
 ];
 
-function LogoPdf() {
+export function LogoPdf() {
   const gap = 10;
   const markW = 48;
   return (

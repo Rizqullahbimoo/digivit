@@ -16,6 +16,18 @@ export const DEMO_USHER_TOKEN = "demo-usher-hari-h";
 export const DEMO_USHER_PIN = "000000";
 export const DEMO_WALKIN_TOKEN = "demo-walkin-hari-h";
 
+/**
+ * Kata sandi semua akun klien contoh di portal (/klien/masuk), mis. klien2@contoh.id.
+ * Hanya untuk data DEMO; akun sungguhan memakai kata sandi masing-masing.
+ */
+export const DEMO_CLIENT_PASSWORD = "Demo12345";
+
+/**
+ * Kunci server payment gateway untuk mode simulasi (PAYMENT_PROVIDER=mock). BUKAN kunci Midtrans.
+ * Produksi memakai MIDTRANS_SERVER_KEY dari environment.
+ */
+export const DEMO_GATEWAY_SERVER_KEY = "DEMO-SERVER-KEY-BUKAN-RAHASIA";
+
 /** Contoh harga dari prompt desain 7.4 ("hanya data demo, bukan harga paket resmi"). */
 export const DEMO_PRICING = {
   packageTotal: 5_000_000,

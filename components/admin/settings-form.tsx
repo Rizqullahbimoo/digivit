@@ -53,6 +53,12 @@ export function SettingsForm({ initial, integrations }: { initial: VendorSetting
             <Field label="WhatsApp kontak vendor" required error={errors.contactWhatsapp} helper="Ditampilkan ke tamu & klien di halaman bantuan.">
               <Input type="tel" inputMode="tel" value={v.contactWhatsapp} onChange={(e) => set("contactWhatsapp", e.target.value)} />
             </Field>
+            <Field label="Alamat usaha" hint="Opsional" error={errors.vendorAddress} helper="Dicantumkan di invoice." className="md:col-span-2">
+              <Input value={v.vendorAddress} onChange={(e) => set("vendorAddress", e.target.value)} autoComplete="street-address" />
+            </Field>
+            <Field label="NPWP" hint="Opsional" error={errors.vendorNpwp} helper="Kosongkan bila usaha belum PKP. Bila diisi, tampil di invoice.">
+              <Input inputMode="numeric" value={v.vendorNpwp} onChange={(e) => set("vendorNpwp", e.target.value)} />
+            </Field>
           </CardContent>
         </Card>
 

@@ -8,7 +8,7 @@ import { normalizePhone } from "./phone";
 
 /** Selfie dikompres di perangkat: maks 1080px, target < 300 KB (PRD F-FRM-02). Server menolak > 600 KB. */
 export const MAX_PHOTO_BYTES = 600 * 1024;
-const PHOTO_DATA_URL = /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/;
+export const PHOTO_DATA_URL = /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/;
 
 export function photoBytes(dataUrl: string) {
   const b64 = dataUrl.slice(dataUrl.indexOf(",") + 1);

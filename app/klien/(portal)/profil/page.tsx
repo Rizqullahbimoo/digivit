@@ -1,0 +1,35 @@
+import type { Metadata } from "next";
+import { ClientHeader, ClientPage } from "@/components/client/page";
+import { PasswordForm, ProfileForm } from "@/components/client/profile-forms";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { requireClient } from "@/lib/client-session";
+import { getClient } from "@/lib/data/client-portal";
+import { formatPhone } from "@/lib/domain/phone";
+
+export const metadata: Metadata = { title: "Profil" };
+
+export default async function ProfilePage() {
+  const me = await requireClient("/klien/profil");
+  const c = getClient(me.id)!;
+  return (
+    <ClientPage narrow>
+      <ClientHeader title="Profil" description="Data pemesan dan keamanan akun." />
+      <Card>
+        <CardHeader>
+          <CardTitle>Data pemesan</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ProfileForm initial={{ name: c.name, email: c.email, phone: c.phone ? formatPhone(c.phone) : "", institution: c.institution ?? "" }} />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Kata sandi</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <PasswordForm />
+        </CardContent>
+      </Card>
+    </ClientPage>
+  );
+}

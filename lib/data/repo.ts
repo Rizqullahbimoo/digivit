@@ -3,6 +3,8 @@ import { connection } from "next/server";
 import { localDateKey } from "@/lib/domain/dates";
 import { attendanceSummary } from "@/lib/domain/guests";
 import { isUnpaidNearEvent } from "@/lib/domain/payments";
+import type { Client } from "@/lib/domain/types";
+import { expireOverdueOrders } from "./client-portal";
 import { db } from "./mock-db";
 
 /**
@@ -32,11 +34,12 @@ export async function getSettings() {
 
 export async function listOrders() {
   await connection();
+  expireOverdueOrders();
   const d = db();
   return d.orders
     .map((o) => ({
       ...o,
-      client: d.clients.find((c) => c.id === o.clientId)!,
+      client: publicClient(d.clients.find((c) => c.id === o.clientId)!),
       unpaidNearEvent: isUnpaidNearEvent(o),
     }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -46,21 +49,30 @@ export type OrderListItem = Awaited<ReturnType<typeof listOrders>>[number];
 
 export async function getOrderDetail(id: string) {
   await connection();
+  expireOverdueOrders();
   const d = db();
   const order = d.orders.find((o) => o.id === id);
   if (!order) return null;
   return structuredClone({
     order,
-    client: d.clients.find((c) => c.id === order.clientId)!,
+    client: publicClient(d.clients.find((c) => c.id === order.clientId)!),
     logs: d.orderLogs.filter((l) => l.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     payments: d.payments.filter((p) => p.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     invoices: d.invoices.filter((i) => i.orderId === id),
+    photos: d.orderPhotos.filter((p) => p.orderId === id).map((p) => p.id),
     event: order.eventId ? d.events.find((e) => e.id === order.eventId) ?? null : null,
     audit: d.audit.filter((a) => a.orderId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
   });
 }
 
 export type OrderDetail = NonNullable<Awaited<ReturnType<typeof getOrderDetail>>>;
+
+/** Data klien untuk admin TANPA hash kata sandi (jangan pernah dikirim ke browser). */
+function publicClient(c: Client): Omit<Client, "passwordHash"> {
+  const { passwordHash: _hash, ...rest } = c;
+  void _hash;
+  return rest;
+}
 
 /* ---------------- Acara ---------------- */
 
@@ -132,6 +144,7 @@ export type EventBundle = NonNullable<Awaited<ReturnType<typeof getEventBundle>>
 
 export async function listPayments() {
   await connection();
+  expireOverdueOrders();
   const d = db();
   return d.payments
     .map((p) => {
@@ -139,8 +152,9 @@ export async function listPayments() {
       return {
         ...p,
         order,
-        client: d.clients.find((c) => c.id === order.clientId)!,
+        client: publicClient(d.clients.find((c) => c.id === order.clientId)!),
         invoice: d.invoices.find((i) => i.paymentId === p.id) ?? null,
+        hasProof: d.paymentProofs.some((x) => x.paymentId === p.id),
       };
     })
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -152,7 +166,7 @@ export type PaymentListItem = Awaited<ReturnType<typeof listPayments>>[number];
 
 export async function listClients() {
   await connection();
-  return structuredClone(db().clients).sort((a, b) => a.name.localeCompare(b.name, "id"));
+  return structuredClone(db().clients.map(publicClient)).sort((a, b) => a.name.localeCompare(b.name, "id"));
 }
 
 /* ---------------- Paket ---------------- */
@@ -169,6 +183,7 @@ export async function listPackages() {
 
 export async function getDashboard() {
   await connection();
+  expireOverdueOrders();
   const d = db();
   const now = new Date();
   const todayKey = localDateKey(now.toISOString(), "Asia/Jakarta");
@@ -221,6 +236,7 @@ export async function getDashboard() {
 /** Jumlah untuk lencana navigasi. */
 export async function getNavCounts() {
   await connection();
+  expireOverdueOrders();
   const d = db();
   return {
     orders: d.orders.filter((o) => o.status === "awaiting_verification").length,

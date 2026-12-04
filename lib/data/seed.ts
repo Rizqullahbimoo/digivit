@@ -3,7 +3,8 @@
  * orang, instansi, atau harga paket sungguhan. Tanggal dibuat relatif terhadap waktu server
  * dimulai agar dashboard selalu terlihat "hidup".
  */
-import { DEMO_USHER_TOKEN, DEMO_WALKIN_TOKEN } from "@/config/demo";
+import { DEMO_CLIENT_PASSWORD, DEMO_USHER_TOKEN, DEMO_WALKIN_TOKEN } from "@/config/demo";
+import { hashPassword } from "@/lib/domain/password";
 import { DEMO_PACKAGES } from "@/config/demo";
 import { generateAccessToken, generateGuestCode, hashPin } from "@/lib/domain/codes";
 import { endOfLocalDay } from "@/lib/domain/dates";
@@ -129,6 +130,8 @@ export function buildSeed(now: Date): MockDb {
     vendorId,
     settings: {
       vendorName: "Digivit",
+      vendorAddress: "Jl. Contoh No. 1, Bandung (DEMO)",
+      vendorNpwp: "",
       adminName: "Admin Digivit (DEMO)",
       adminEmail: "admin@contoh.digivit.id",
       contactWhatsapp: "6281200000000",
@@ -154,6 +157,12 @@ export function buildSeed(now: Date): MockDb {
     orderLogs: [],
     payments: [],
     invoices: [],
+    paymentProofs: [],
+    gatewayTransactions: [],
+    processedNotifications: [],
+    orderDrafts: [],
+    orderPhotos: [],
+    passwordResets: [],
     events: [],
     categories: [],
     guests: [],
@@ -179,7 +188,10 @@ export function buildSeed(now: Date): MockDb {
     ["Keluarga Nugroho (DEMO)", null],
     ["Panitia Reuni Demo", null],
   ] as const;
+  // DEMO: semua akun klien contoh memakai kata sandi DEMO_CLIENT_PASSWORD (satu hash cukup).
+  const demoPasswordHash = hashPassword(DEMO_CLIENT_PASSWORD);
   db.clients = CLIENTS.map(([name, inst], i) => ({
+    passwordHash: demoPasswordHash,
     id: `client_${i + 1}`,
     vendorId,
     name,
@@ -239,6 +251,7 @@ export function buildSeed(now: Date): MockDb {
       previewApprovedAt: ["ready_to_send", "sent", "ongoing", "results_held", "completed"].includes(s.status)
         ? iso(createdAt + 6 * D)
         : null,
+      previewRevisionCount: s.key === "o6" ? 1 : 0,
       adminNotes: "",
       isNew: Boolean(s.isNew),
       createdBy: s.key === "o3" ? "admin" : "client",

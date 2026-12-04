@@ -11,11 +11,16 @@ import type {
   GuestCategory,
   GuestPhoto,
   Invitation,
+  GatewayTransaction,
   Invoice,
   Order,
+  OrderDraft,
+  OrderPhoto,
   OrderStatusLog,
   Package,
+  PasswordReset,
   Payment,
+  PaymentProof,
   Rsvp,
   UsherAccess,
   VendorSettings,
@@ -35,6 +40,13 @@ export type MockDb = {
   orderLogs: OrderStatusLog[];
   payments: Payment[];
   invoices: Invoice[];
+  paymentProofs: PaymentProof[];
+  gatewayTransactions: GatewayTransaction[];
+  /** Notifikasi gateway yang sudah diproses (idempoten): `${order_id}:${transaction_status}`. */
+  processedNotifications: string[];
+  orderDrafts: OrderDraft[];
+  orderPhotos: OrderPhoto[];
+  passwordResets: PasswordReset[];
   events: DigivitEvent[];
   categories: GuestCategory[];
   guests: Guest[];

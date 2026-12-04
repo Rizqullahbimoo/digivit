@@ -1,8 +1,9 @@
 "use client";
 
-import { CalendarClock, Eye, EyeOff, ImageOff, MapPin, Plus, Save, Trash2 } from "lucide-react";
+import { Eye, EyeOff, ImageOff, Plus, Save, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Badge, InvitationStatusBadge } from "@/components/ui/badge";
+import { InvitationPreview } from "@/components/invitation/invitation-preview";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -242,43 +243,16 @@ export function InvitationEditor({
           Pratinjau langsung
           <span className="font-normal">Tampilan final template: Tahap 5</span>
         </p>
-        <div className="mx-auto w-full max-w-[360px] overflow-hidden rounded-[28px] border-[6px] border-navy-900 shadow-floating">
-          <div className="max-h-[70vh] overflow-y-auto" style={{ background: palette.background, color: palette.ink }}>
-            <div className="flex flex-col items-center gap-3 px-6 pb-8 pt-10 text-center" style={{ background: palette.primary, color: palette.onPrimary }}>
-              <p className="text-caption uppercase tracking-[0.25em] opacity-80">{v.title || " "}</p>
-              <p className="font-display text-[1.75rem] leading-tight [overflow-wrap:anywhere]">{v.hosts || "Nama Penyelenggara"}</p>
-              <span aria-hidden className="h-px w-16" style={{ background: palette.accent }} />
-              <p className="text-caption opacity-90">Kepada Yth.</p>
-              <p className="text-body-sm font-semibold">{sampleGuest}</p>
-            </div>
-            <div className="flex flex-col gap-5 px-6 py-6 text-body-sm">
-              {v.greeting ? <p className="text-center leading-relaxed">{v.greeting}</p> : <p className="text-center opacity-60">Teks sambutan belum diisi.</p>}
-              {v.sessions.map((s) => (
-                <div key={s.id} className="flex flex-col items-center gap-1 rounded-card border px-4 py-3 text-center" style={{ borderColor: palette.accent }}>
-                  <p className="font-display text-body-lg font-semibold">{s.name || "Sesi"}</p>
-                  <p className="flex items-center gap-1.5 text-caption">
-                    <CalendarClock aria-hidden className="size-3.5" />
-                    {localLabel(s.startsAtLocal, timezone)}
-                  </p>
-                  <p className="flex items-center gap-1.5 text-caption">
-                    <MapPin aria-hidden className="size-3.5" />
-                    {s.place || venue.name}
-                  </p>
-                </div>
-              ))}
-              {v.extraInfo ? <p className="text-center text-caption leading-relaxed">{v.extraInfo}</p> : null}
-              {v.rsvpDeadlineLocal ? <p className="text-center text-caption">Mohon konfirmasi kehadiran sebelum {localLabel(v.rsvpDeadlineLocal, timezone)}.</p> : null}
-              <div className="flex flex-col gap-2">
-                <span className="rounded-button py-3 text-center text-body-sm font-semibold" style={{ background: palette.primary, color: palette.onPrimary }}>
-                  Konfirmasi Kehadiran
-                </span>
-                <span className="rounded-button border py-3 text-center text-body-sm font-semibold" style={{ borderColor: palette.primary }}>
-                  Lihat QR Saya
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <InvitationPreview
+          palette={palette}
+          title={v.title}
+          hosts={v.hosts}
+          greeting={v.greeting}
+          sessions={v.sessions.map((s) => ({ id: s.id, name: s.name, when: localLabel(s.startsAtLocal, timezone), place: s.place || venue.name }))}
+          extraInfo={v.extraInfo}
+          rsvpLabel={v.rsvpDeadlineLocal ? localLabel(v.rsvpDeadlineLocal, timezone) : null}
+          guestName={sampleGuest}
+        />
       </aside>
     </div>
   );

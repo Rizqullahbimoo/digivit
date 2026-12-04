@@ -28,7 +28,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/pesa
   const { id } = await params;
   const detail = await getOrderDetail(id);
   if (!detail) notFound();
-  const { order, client, logs, payments, invoices, event, audit } = detail;
+  const { order, client, logs, payments, invoices, event, audit, photos } = detail;
   const ev = order.eventDetails;
   const start = new Date(ev.startsAt);
   const guestCheck = validateGuestRows(order.draftGuests.map((g) => ({ name: g.name, phone: g.phone, institution: g.institution, category: g.category })));
@@ -132,8 +132,27 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/pesa
                       label: "Persetujuan syarat pembatalan",
                       value: order.cancellationTermsAcceptedAt ? `Disetujui ${formatDate(new Date(order.cancellationTermsAcceptedAt))}` : "Belum",
                     },
+                    {
+                      label: "Revisi pratinjau oleh klien",
+                      value: `${order.previewRevisionCount} dari 3${order.previewApprovedAt ? ` · disetujui ${formatDate(new Date(order.previewApprovedAt))}` : ""}`,
+                    },
                   ]}
                 />
+                {photos.length ? (
+                  <div className="mt-4 flex flex-col gap-2">
+                    <p className="text-caption font-medium text-fg-muted">Foto untuk undangan ({photos.length})</p>
+                    <ul className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                      {photos.map((pid) => (
+                        <li key={pid}>
+                          <a href={`/api/admin/foto-pesanan/${pid}`} target="_blank" rel="noopener" className="focus-ring block aspect-square overflow-hidden rounded-card border border-border">
+                            {/* eslint-disable-next-line @next/next/no-img-element -- foto privat lewat route admin */}
+                            <img src={`/api/admin/foto-pesanan/${pid}`} alt="Foto undangan dari klien" className="size-full object-cover" loading="lazy" />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </CardContent>
             </Card>
           </div>
@@ -216,12 +235,19 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/pesa
                           </p>
                           {p.rejectionReason ? <p className="text-caption text-danger-fg">Ditolak: {p.rejectionReason}</p> : null}
                         </div>
-                        {inv ? (
-                          <span className="flex items-center gap-1.5 text-caption text-fg-muted">
-                            <FileText aria-hidden className="size-4" />
-                            {inv.invoiceNumber}
-                          </span>
-                        ) : null}
+                        <div className="flex flex-wrap items-center gap-2">
+                          {p.proofUploaded && p.method === "qris_static" ? (
+                            <a href={`/api/admin/pembayaran/${p.id}/bukti`} target="_blank" rel="noopener" className="focus-ring inline-flex min-h-11 items-center rounded px-1 text-caption font-semibold text-navy-900 underline underline-offset-2">
+                              Lihat bukti
+                            </a>
+                          ) : null}
+                          {inv ? (
+                            <a href={`/api/admin/invoice/${inv.id}`} target="_blank" rel="noopener" className="focus-ring inline-flex min-h-11 items-center gap-1.5 rounded px-1 text-caption font-semibold text-navy-900 underline underline-offset-2">
+                              <FileText aria-hidden className="size-4" />
+                              {inv.invoiceNumber}
+                            </a>
+                          ) : null}
+                        </div>
                       </li>
                     );
                   })}

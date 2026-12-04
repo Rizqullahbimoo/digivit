@@ -211,6 +211,8 @@ stateDiagram-v2
 Aturan sistem:
 - Tagihan dan **invoice DP** dibuat saat form dikirim (50% × harga paket).
 - Setelah DP terverifikasi, sistem membuat tagihan dan **invoice pelunasan** dengan jatuh tempo H-1 dan batas akhir H+1.
+- Pelunasan boleh dibayar lebih awal: H-1 adalah batas akhir, bukan waktu paling awal. Invoice langsung berstatus lunas dengan tanggal bayar sebenarnya **[Diputuskan founder 2026-12-05]**.
+- Bila kelak paket atau harga bisa berubah setelah DP/lunas, sistem membuat **tagihan selisih** (invoice baru), bukan menolak perubahan; invoice lama tidak diubah **[Diputuskan founder 2026-12-05]**.
 - Pengingat pelunasan otomatis ke klien **[Asumsi: H-7, H-3, H-1, dan H+1]**.
 - Setelah acara, bila status belum "Lunas", akses klien ke daftar hadir, laporan, dan ekspor dikunci dengan pesan "Selesaikan pelunasan untuk membuka hasil buku tamu" beserta tombol bayar. Admin tetap bisa melihat semua data.
 - Setelah pelunasan terverifikasi, akses terbuka otomatis dan klien menerima notifikasi bahwa laporan siap.
@@ -218,9 +220,9 @@ Aturan sistem:
 - Bila lewat H+1 masih belum lunas: tindak lanjut di luar sistem (ditagih manual oleh tim Digivit) **[Asumsi]**; data tetap ditahan sesuai kebijakan retensi.
 - Pembayaran QRIS statis berstatus "menunggu verifikasi" sampai admin menyetujui atau menolak (dengan alasan).
 
-**Invoice:** nomor invoice unik berurutan, identitas Digivit dan klien, nomor pesanan, rincian paket/add-on, jenis (DP atau pelunasan), jumlah, jatuh tempo, status (belum dibayar/lunas), dan tanggal bayar. Tersedia sebagai PDF di portal klien dan dikirim lewat email. Format resmi (mis. kebutuhan NPWP/pajak) masih terbuka.
+**Invoice:** nomor invoice unik berurutan, identitas Digivit dan klien, nomor pesanan, rincian paket/add-on, jenis (DP atau pelunasan), jumlah, jatuh tempo, status (belum dibayar/lunas), dan tanggal bayar. Tersedia sebagai PDF di portal klien dan dikirim lewat email. Format nomor `INV/DGV/YYYY/MM/NNNN` (unik dan berurutan; bila brand berganti nama, cukup ganti "DGV") **[Diputuskan founder 2026-12-05]**. Selama usaha belum PKP, invoice tanpa NPWP sudah sah; NPWP dicantumkan bila diisi di Pengaturan. Invoice mencantumkan nama usaha, alamat, dan kontak. Tanggal bayar = waktu bayar sebenarnya (waktu settlement gateway atau waktu unggah bukti QRIS), bukan waktu verifikasi.
 
-**Masih terbuka:** batas waktu bayar DP setelah form dikirim, perlakuan DP bila pesanan **ditolak admin**, legalitas usaha untuk akun merchant Midtrans, dan detail format invoice.
+**Masih terbuka:** batas waktu bayar DP setelah form dikirim, perlakuan DP bila pesanan **ditolak admin**, dan legalitas usaha untuk akun merchant Midtrans.
 
 ### 4.5 Template Undangan (diputuskan)
 
@@ -1081,7 +1083,7 @@ erDiagram
 | Kolom | Tipe | Keterangan |
 |---|---|---|
 | id | uuid PK | |
-| invoice_number | text unik | berurutan, mis. `INV/DGV/2026/12/0001` **[Asumsi format]** |
+| invoice_number | text unik | berurutan, format `INV/DGV/YYYY/MM/NNNN`, mis. `INV/DGV/2026/12/0001` **[Diputuskan founder 2026-12-05]** |
 | order_id | uuid FK | |
 | payment_id | uuid FK null | pembayaran yang melunasi invoice |
 | type | enum(dp, settlement) | |
@@ -1361,7 +1363,7 @@ Target angka adalah **[Asumsi]** awal dan perlu disepakati.
 5. Berapa lama batas bayar DP setelah form dikirim sebelum pesanan kedaluwarsa?
 6. Bila pesanan **ditolak admin** (bukan dibatalkan klien) setelah DP dibayar, apakah DP dikembalikan?
 7. Apakah Digivit sudah punya legalitas usaha/rekening bisnis untuk akun merchant Midtrans?
-8. Format invoice resmi: perlu NPWP/kebutuhan pajak tertentu (mis. untuk klien instansi)?
+8. ~~Format invoice resmi: perlu NPWP/kebutuhan pajak tertentu (mis. untuk klien instansi)?~~ **Terjawab 2026-12-05:** format `INV/DGV/YYYY/MM/NNNN`; NPWP opsional selama belum PKP (lihat 4.4).
 9. Apa tindak lanjut bila lewat H+1 masih belum lunas (selain hasil ditahan)?
 
 **Portal klien & undangan**

@@ -495,6 +495,8 @@ export async function savePackage(values: PackageFormValues): Promise<Res> {
 const settingsSchema = z
   .object({
     vendorName: z.string().trim().min(2).max(80),
+    vendorAddress: z.string().trim().max(240).default(""),
+    vendorNpwp: z.string().trim().max(30).regex(/^[0-9.\-\s]*$/, "NPWP hanya berisi angka, titik, dan tanda hubung.").default(""),
     adminName: z.string().trim().min(2, "Isi nama admin.").max(80),
     adminEmail: z.email("Format email tidak valid."),
     contactWhatsapp: z.string().trim().max(30),

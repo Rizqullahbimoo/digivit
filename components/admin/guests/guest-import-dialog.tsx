@@ -9,12 +9,23 @@ import { Banner } from "@/components/ui/state";
 import { notify } from "@/components/ui/toast";
 import { commitGuestImport, parseGuestImportFile } from "@/lib/actions/admin";
 import type { GuestRowInput, ValidatedRow } from "@/lib/domain/guests";
+import type { ActionResult } from "@/lib/domain/types";
 import { formatPhone } from "@/lib/domain/phone";
 
 type Step = { kind: "pick" } | { kind: "preview"; fileName: string; raw: GuestRowInput[]; rows: ValidatedRow[] };
 
 /** PRD US-A03 / A6: unggah → pratinjau & validasi → lewati baris bermasalah atau batalkan. */
-export function GuestImportDialog({ eventId, trigger }: { eventId: string; trigger: ReactNode }) {
+type ImportActions = {
+  parse: (fd: FormData) => Promise<ActionResult<{ raw: GuestRowInput[]; rows: ValidatedRow[] }>>;
+  commit: (raw: GuestRowInput[]) => Promise<ActionResult<{ imported: number }>>;
+};
+
+/**
+ * `actions` opsional: portal klien memakai action miliknya sendiri (kepemilikan dicek di server).
+ * Tanpa `actions`, dialog memakai action admin untuk `eventId`.
+ */
+export function GuestImportDialog({ eventId, trigger, actions, templateHref = "/api/admin/template-impor" }: { eventId?: string; trigger: ReactNode; actions?: ImportActions; templateHref?: string }) {
+  const act: ImportActions = actions ?? { parse: (fd) => parseGuestImportFile(eventId!, fd), commit: (raw) => commitGuestImport(eventId!, raw) };
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>({ kind: "pick" });
   const [busy, setBusy] = useState(false);
@@ -35,7 +46,7 @@ export function GuestImportDialog({ eventId, trigger }: { eventId: string; trigg
     const fd = new FormData();
     fd.set("file", file);
     try {
-      const res = await parseGuestImportFile(eventId, fd);
+      const res = await act.parse(fd);
       if (!res.ok || !res.data) {
         setError(res.message);
         return;
@@ -51,13 +62,13 @@ export function GuestImportDialog({ eventId, trigger }: { eventId: string; trigg
   async function commit() {
     if (step.kind !== "preview") return;
     setBusy(true);
-    const res = await commitGuestImport(eventId, step.raw);
+    const res = await act.commit(step.raw);
     setBusy(false);
     if (!res.ok) {
       notify.error(res.message);
       return;
     }
-    notify.success(res.message, { description: "Kode unik dan QR sudah dibuat untuk setiap tamu." });
+    notify.success(res.message, actions ? undefined : { description: "Kode unik dan QR sudah dibuat untuk setiap tamu." });
     setOpen(false);
     reset();
   }
@@ -90,7 +101,7 @@ export function GuestImportDialog({ eventId, trigger }: { eventId: string; trigg
             <ol className="flex flex-col gap-2 text-body-sm text-fg-body">
               <li>
                 1.{" "}
-                <a href="/api/admin/template-impor" download className="focus-ring rounded font-semibold text-navy-900 underline underline-offset-4">
+                <a href={templateHref} download className="focus-ring rounded font-semibold text-navy-900 underline underline-offset-4">
                   Unduh template Excel
                 </a>{" "}
                 lalu isi daftar tamu.
