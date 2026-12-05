@@ -220,11 +220,11 @@ async function readGuestFile(formData: FormData): Promise<{ ok: true; rows: Gues
   return { ok: true, rows: parsed.rows };
 }
 
-export async function submitClientOrder(input: { draftId: string; termsAccepted: boolean }): Promise<Res<{ orderId: string }>> {
+export async function submitClientOrder(input: { draftId: string; termsAccepted: boolean; waClauseAccepted: boolean }): Promise<Res<{ orderId: string }>> {
   const me = await getClientSession();
   if (!me) return SESSION_ENDED;
   if (!id.safeParse(input.draftId).success) return { ok: false, message: "Draf tidak ditemukan." };
-  return done(cp.submitOrder(me.id, input.draftId, input.termsAccepted === true), "Pesanan terkirim. Tagihan DP sudah terbit.");
+  return done(cp.submitOrder(me.id, input.draftId, input.termsAccepted === true, input.waClauseAccepted === true), "Pesanan terkirim. Tagihan DP sudah terbit.");
 }
 
 export async function resubmitClientOrder(input: { orderId: string; data: OrderFormDraftData }): Promise<Res> {

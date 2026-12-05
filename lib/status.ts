@@ -164,13 +164,36 @@ export const BROADCAST_STATUS = {
   done: { label: "Selesai", tone: "success", description: "Semua pesan diproses" },
 } as const satisfies Record<string, StatusDef>;
 
-/** Status kirim per tamu — hanya dari webhook penyedia. */
+/**
+ * Status kirim per tamu (tabel broadcast_recipients).
+ * Kanal `whatsapp_manual` (Antrian Kirim, Tahap 4b): pending / needs_fix / sent / failed, diisi operator.
+ * Kanal API (backlog): queued / sent / delivered / read / failed dari webhook penyedia.
+ */
 export const DELIVERY_STATUS = {
+  pending: { label: "Belum", tone: "neutral", description: "Siap dikirim, menunggu operator" },
+  needs_fix: { label: "Perlu Perbaikan", tone: "warning", description: "Nomor kosong/tidak valid; tidak bisa dikirim" },
   queued: { label: "Antre", tone: "neutral", description: "Menunggu dikirim" },
-  sent: { label: "Terkirim", tone: "info", description: "Dikirim ke penyedia" },
+  sent: { label: "Terkirim", tone: "info", description: "Operator mengonfirmasi pesan terkirim" },
   delivered: { label: "Diterima", tone: "success", description: "Sampai di perangkat tamu" },
   read: { label: "Dibaca", tone: "success", description: "Dibuka tamu" },
   failed: { label: "Gagal", tone: "danger", description: "Tidak terkirim" },
+} as const satisfies Record<string, StatusDef>;
+
+/** Sesi kirim WhatsApp (Antrian Kirim). "Melewati batas" dihitung, tidak disimpan. */
+export const SEND_SESSION_STATUS = {
+  scheduled: { label: "Dijadwalkan", tone: "info", description: "Waktu sesi disepakati dengan klien" },
+  running: { label: "Berjalan", tone: "navy", description: "WhatsApp klien tertaut, tim sedang mengirim" },
+  ended: { label: "Selesai", tone: "success", description: "Logout dikonfirmasi lewat daftar periksa" },
+  overdue: { label: "Melewati Batas", tone: "danger", description: "Sesi terbuka lebih lama dari batas" },
+} as const satisfies Record<string, StatusDef>;
+
+/** Teks undangan WhatsApp pilihan klien (per pesanan). */
+export const WA_TEXT_STATUS = {
+  none: { label: "Belum Dipilih", tone: "neutral", description: "Klien belum memilih teks" },
+  draft: { label: "Draf Klien", tone: "neutral", description: "Klien sedang menyunting" },
+  submitted: { label: "Menunggu Persetujuan", tone: "info", description: "Klien mengirim teks ke admin" },
+  changes_requested: { label: "Perlu Diubah", tone: "warning", description: "Admin meminta perubahan" },
+  approved: { label: "Disetujui", tone: "success", description: "Teks dikunci admin" },
 } as const satisfies Record<string, StatusDef>;
 
 export const RSVP_STATUS = {
@@ -191,5 +214,7 @@ export type DpResolution = keyof typeof DP_RESOLUTION;
 export type InvitationStatus = keyof typeof INVITATION_STATUS;
 export type BroadcastStatus = keyof typeof BROADCAST_STATUS;
 export type DeliveryStatus = keyof typeof DELIVERY_STATUS;
+export type SendSessionStatus = keyof typeof SEND_SESSION_STATUS;
+export type WaTextStatus = keyof typeof WA_TEXT_STATUS;
 export type RsvpStatus = keyof typeof RSVP_STATUS;
 export type CheckinStatus = keyof typeof CHECKIN_STATUS;

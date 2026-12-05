@@ -106,6 +106,11 @@ describe("timeline progres", () => {
     expect(clientNextAction({ status: "awaiting_verification", paymentStatus: "unpaid", resultsLocked: false }, [{ type: "dp", status: "rejected" }])?.kind).toBe("reupload_proof");
     expect(clientNextAction({ status: "results_held", paymentStatus: "dp", resultsLocked: true }, [])?.kind).toBe("unlock_results");
     expect(clientNextAction({ status: "sent", paymentStatus: "dp", resultsLocked: false }, [{ type: "settlement", status: "pending" }])?.kind).toBe("pay_settlement");
+    // Tahap 4b: teks undangan WhatsApp
+    expect(clientNextAction({ status: "processing", paymentStatus: "dp", resultsLocked: false, wa: { status: "none" } }, [])?.kind).toBe("choose_wa_text");
+    expect(clientNextAction({ status: "processing", paymentStatus: "dp", resultsLocked: false, wa: { status: "submitted" } }, [])?.kind).toBe("wait");
+    expect(clientNextAction({ status: "ready_to_send", paymentStatus: "dp", resultsLocked: false, wa: { status: "changes_requested" } }, [])?.label).toMatch(/Perbaiki/);
+    expect(clientNextAction({ status: "awaiting_client_approval", paymentStatus: "dp", resultsLocked: false, wa: { status: "none" } }, [])?.kind).toBe("review_preview");
   });
 });
 

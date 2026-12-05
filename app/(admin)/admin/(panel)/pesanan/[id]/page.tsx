@@ -9,7 +9,12 @@ import { Badge, OrderStatusBadge, PaymentStatusBadge, PaymentTransactionBadge } 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Banner } from "@/components/ui/state";
 import { getOrderDetail } from "@/lib/data/repo";
+import { WaClauseRecordCard } from "@/components/admin/wa-clause-record";
+import { WaTextReview } from "@/components/admin/wa-text-review";
+import { waTextInfo } from "@/lib/data/send-queue-repo";
+import { APP_HOST } from "@/lib/links";
 import { daysUntil, hLabel } from "@/lib/domain/dates";
+import { localDay, waClauseState } from "@/lib/domain/send-queue";
 import { validateGuestRows } from "@/lib/domain/guests";
 import { availableAdminActions } from "@/lib/domain/orders";
 import { computeRemaining, isUnpaidNearEvent } from "@/lib/domain/payments";
@@ -156,6 +161,15 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/pesa
               </CardContent>
             </Card>
           </div>
+
+          <WaTextReview
+            orderId={order.id}
+            eventId={order.eventId}
+            wa={order.wa}
+            {...waTextInfo(order.id)}
+            appHost={APP_HOST}
+          />
+          <WaClauseRecordCard orderId={order.id} clause={waClauseState(order)} tz={ev.timezone} todayKey={localDay(new Date(), ev.timezone)} />
 
           <Card>
             <CardHeader>

@@ -9,6 +9,8 @@ import { DEMO_PACKAGES } from "@/config/demo";
 import { generateAccessToken, generateGuestCode, hashPin } from "@/lib/domain/codes";
 import { endOfLocalDay } from "@/lib/domain/dates";
 import { computeDp, settlementDueDates } from "@/lib/domain/payments";
+import { DEFAULT_REMINDER_BODY, DEMO_MESSAGE_TEMPLATES } from "@/config/whatsapp";
+import { DEFAULT_RULES, EMPTY_PACE } from "@/lib/domain/send-queue";
 import type {
   CategoryColor,
   Checkin,
@@ -174,6 +176,11 @@ export function buildSeed(now: Date): MockDb {
     invitations: [],
     broadcasts: [],
     recipients: [],
+    messageTemplates: DEMO_MESSAGE_TEMPLATES.map((t, i) => ({ ...t, active: true, sortOrder: i + 1, updatedAt: iso(nowMs - 30 * D) })),
+    sendSessions: [],
+    sendLogs: [],
+    invitationOpens: [],
+    dailyUnlocks: [],
     audit: [],
     seq: { order: 0, invoice: 0 },
   };
@@ -252,6 +259,21 @@ export function buildSeed(now: Date): MockDb {
         ? iso(createdAt + 6 * D)
         : null,
       previewRevisionCount: s.key === "o6" ? 1 : 0,
+      // Teks undangan WhatsApp (Tahap 4b): pesanan Siap disebar ke atas sudah memilih & disetujui admin.
+      wa: ["ready_to_send", "sent", "ongoing", "results_held", "completed"].includes(s.status)
+        ? {
+            templateId: s.type === "wedding" ? "wat_islami" : "wat_formal",
+            text: DEMO_MESSAGE_TEMPLATES.find((t) => t.id === (s.type === "wedding" ? "wat_islami" : "wat_formal"))!.body,
+            status: "approved",
+            note: null,
+            submittedAt: iso(createdAt + 6 * D),
+            approvedAt: iso(createdAt + 6 * D + 2 * H),
+            approvedBy: "Admin Digivit (DEMO)",
+          }
+        : { templateId: null, text: "", status: "none", note: null, submittedAt: null, approvedAt: null, approvedBy: null },
+      waClauseAcceptedAt: s.status === "draft" || s.key === "o3" ? null : iso(createdAt + 10 * 60_000),
+      // DEMO: o3 (dibuat admin) belum punya catatan persetujuan klausul; tidak diisi mundur.
+      waClauseRecord: null,
       adminNotes: "",
       isNew: Boolean(s.isNew),
       createdBy: s.key === "o3" ? "admin" : "client",
@@ -425,6 +447,7 @@ export function buildSeed(now: Date): MockDb {
       clientContact: p.clientContact,
       status: p.status,
       settings: { defaultCompanions: p.type === "wedding" ? 1 : 0, walkinPhotoRequired: false, selfWalkinEnabled: true },
+      noticeOpening: "neutral",
       walkinToken: generateAccessToken(),
       createdAt: iso(p.createdAt),
       updatedAt: iso(p.createdAt),
@@ -443,18 +466,45 @@ export function buildSeed(now: Date): MockDb {
     const startMs = Date.parse(ev.startsAt);
     const isPastOrToday = startMs <= nowMs;
     const sent = s && ["sent", "ongoing", "results_held", "completed"].includes(s.status);
+    // Antrian Kirim (whatsapp_manual) yang sudah selesai dikirim tim dalam satu sesi DEMO.
     const broadcastId = sent ? id("brd") : null;
-    if (broadcastId) {
+    const sessionId = sent ? id("ses") : null;
+    const sendStart = startMs - 9 * D;
+    if (broadcastId && sessionId) {
+      const order = db.orders.find((o) => o.id === ev.orderId);
       db.broadcasts.push({
         id: broadcastId,
         eventId: ev.id,
-        channel: "whatsapp_api",
-        providerTemplateName: "undangan_acara_v1",
-        messageBody: "",
+        channel: "whatsapp_manual",
+        providerTemplateName: "",
+        messageBody: order?.wa.text || DEMO_MESSAGE_TEMPLATES[0].body,
+        reminderBody: DEFAULT_REMINDER_BODY,
+        messageTextLockedAt: order?.wa.approvedAt ?? iso(sendStart - D),
+        rules: { ...DEFAULT_RULES },
+        clientSelfSend: false,
+        clientPace: { ...EMPTY_PACE },
+        salutationByCategory: {},
+        textHistory: [],
         scheduledAt: null,
         status: "done",
         createdBy: "Admin Digivit (DEMO)",
-        createdAt: iso(startMs - 9 * D),
+        createdAt: iso(sendStart - H),
+      });
+      db.sendSessions.push({
+        id: sessionId,
+        eventId: ev.id,
+        broadcastId,
+        operator: "Admin Digivit (DEMO)",
+        deviceLabel: "Laptop Digivit 1",
+        status: "ended",
+        scheduledAt: iso(sendStart),
+        startedAt: iso(sendStart),
+        endedAt: iso(sendStart + 3 * H),
+        sentCount: 0,
+        failedCount: 0,
+        pace: { ...EMPTY_PACE },
+        pausedReason: null,
+        logoutChecklist: { loggedOut: true, clientConfirmed: true, profileCleaned: true, at: iso(sendStart + 3 * H) },
       });
     }
 
@@ -502,23 +552,37 @@ export function buildSeed(now: Date): MockDb {
           companions: r < 0.62 ? Math.min(guest.maxCompanions, Math.round(rand())) : 0,
           respondedAt: r < 0.75 ? iso(startMs - (2 + Math.floor(rand() * 6)) * D) : null,
         });
-        let st: DeliveryStatus = "read";
-        let err: string | null = null;
-        if (!guest.phone) {
-          st = "failed";
-          err = "Tamu tidak memiliki nomor WhatsApp.";
-        } else {
-          const d = rand();
-          st = d < 0.04 ? "failed" : d < 0.18 ? "delivered" : d < 0.24 ? "sent" : "read";
-          if (st === "failed") err = "Nomor tidak terdaftar di WhatsApp.";
-        }
+        let st: DeliveryStatus = "sent";
+        if (!guest.phone) st = "needs_fix";
+        else if (rand() < 0.04) st = "failed";
+        const at = iso(sendStart + i * 25_000);
+        const ses = db.sendSessions.find((x) => x.id === sessionId)!;
+        if (st === "sent") ses.sentCount++;
+        if (st === "failed") ses.failedCount++;
         db.recipients.push({
+          id: id("rcp"),
           broadcastId: broadcastId!,
           guestId: guest.id,
+          mergedGuestIds: [],
           status: st,
-          providerMessageId: st === "failed" ? null : `wamid.DEMO${i}`,
-          error: err,
-          sentAt: st === "failed" ? null : iso(startMs - 9 * D + i * 4000),
+          providerMessageId: null,
+          error: null,
+          sentAt: st === "needs_fix" ? null : at,
+          failReason: st === "failed" ? "not_on_whatsapp" : null,
+          sender: st === "needs_fix" ? null : "team",
+          assignedTo: "team",
+          sentBy: st === "needs_fix" ? null : "Admin Digivit (DEMO)",
+          sessionId: st === "needs_fix" ? null : sessionId,
+          batchNo: st === "needs_fix" ? null : Math.floor(i / 40) + 1,
+          attempt: 1,
+          kind: "invitation",
+          phoneUsed: guest.phone,
+          salutation: null,
+          lockedBy: null,
+          lockedUntil: null,
+          claimedAt: st === "needs_fix" ? null : at,
+          correctionRequestedAt: null,
+          updatedAt: at,
         });
       } else {
         db.rsvps.push({ guestId: guest.id, status: "pending", companions: 0, respondedAt: null });

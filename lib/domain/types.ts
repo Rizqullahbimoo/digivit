@@ -13,6 +13,8 @@ import type {
   PaymentStatus,
   PaymentTransactionStatus,
   RsvpStatus,
+  SendSessionStatus,
+  WaTextStatus,
 } from "@/lib/status";
 import type { EventTimezone } from "@/lib/format";
 
@@ -43,6 +45,8 @@ export type DigivitEvent = {
   clientContact: string;
   status: EventLifecycle;
   settings: EventSettings;
+  /** Kalimat pembuka pemberitahuan awal WhatsApp (F-WAQ-61), dipilih admin. Bawaan: netral. */
+  noticeOpening: NoticeOpening;
   walkinToken: string;
   createdAt: ISODate;
   updatedAt: ISODate;
@@ -300,6 +304,12 @@ export type Order = {
   previewApprovedAt: ISODate | null;
   /** Jumlah permintaan revisi pratinjau oleh klien (maks. 3, keputusan founder 2026-12-04). */
   previewRevisionCount: number;
+  /** Teks undangan WhatsApp pilihan klien (Tahap 4b, F-WAQ-02/04). */
+  wa: OrderWaText;
+  /** Klausul pengiriman WhatsApp 7.4 (draf) disetujui di form pemesanan; null = belum/pesanan lama. */
+  waClauseAcceptedAt: ISODate | null;
+  /** Persetujuan klausul 7.4 di luar portal, dicatat admin. Tidak pernah diisi mundur otomatis. */
+  waClauseRecord: WaClauseRecord | null;
   adminNotes: string;
   isNew: boolean;
   /** F-ORD-09: pesanan dibuat admin atas nama klien. */
@@ -377,26 +387,172 @@ export type Invoice = {
   paidAt: ISODate | null;
 };
 
+export type NoticeOpening = "neutral" | "islami" | "formal";
+
+export type WaClauseVia = "whatsapp" | "in_person" | "other";
+
+/** Persetujuan klausul 7.4 yang diberikan klien di luar portal (keputusan founder 2026-12-05). */
+export type WaClauseRecord = {
+  via: WaClauseVia;
+  /** Tanggal persetujuan (YYYY-MM-DD, kalender zona waktu acara). */
+  agreedOn: string;
+  note: string;
+  recordedBy: string;
+  recordedAt: ISODate;
+};
+
+export type OrderWaText = {
+  templateId: string | null;
+  text: string;
+  status: WaTextStatus;
+  /** Catatan admin saat meminta perubahan. */
+  note: string | null;
+  submittedAt: ISODate | null;
+  approvedAt: ISODate | null;
+  approvedBy: string | null;
+};
+
+/** Teks undangan bawaan (F-WAQ-01, tabel message_templates). */
+export type MessageTemplate = {
+  id: string;
+  title: string;
+  body: string;
+  active: boolean;
+  sortOrder: number;
+  updatedAt: ISODate;
+};
+
+/** Aturan batas kirim per antrian (bagian 6). Detik. */
+export type SendRules = {
+  batchSize: number;
+  delayMinSec: number;
+  delayJitterSec: number;
+  breakMinSec: number;
+  breakJitterSec: number;
+  dailyLimit: number;
+  failStreakLimit: number;
+  /** Akun klien baru/jarang dipakai: batas harian 100, batch 30. */
+  newAccount: boolean;
+};
+
+/** Ritme kirim satu "jalur" (sesi tim atau klien kirim sendiri). */
+export type SendPace = {
+  lastAt: ISODate | null;
+  nextAllowedAt: ISODate | null;
+  batchNo: number;
+  batchCount: number;
+  breakUntil: ISODate | null;
+  failStreak: number;
+  pausedAt: ISODate | null;
+};
+
+/**
+ * Broadcast. Kanal `whatsapp_manual` = Antrian Kirim (Tahap 4b): satu per acara, teks dari
+ * pilihan klien, dikirim manusia. Kanal API tetap di backlog.
+ */
 export type Broadcast = {
   id: string;
   eventId: string;
   channel: "whatsapp_api" | "whatsapp_manual" | "email";
   providerTemplateName: string;
+  /** Teks pesan (dengan variabel untuk kanal manual). */
   messageBody: string;
+  /** Teks jenis "pengingat" untuk kirim ulang (kanal manual). */
+  reminderBody: string;
+  messageTextLockedAt: ISODate | null;
+  rules: SendRules;
+  /** F-WAQ-40: klien boleh mengirim sendiri (tamu yang ditugaskan ke klien). */
+  clientSelfSend: boolean;
+  clientPace: SendPace;
+  /** Sapaan bawaan per kategori (F-WAQ-07). */
+  salutationByCategory: Record<string, string>;
+  /** Riwayat perubahan teks setelah dikunci (F-WAQ-04). */
+  textHistory: { at: ISODate; by: string; reason: string; kind: "invitation" | "reminder" }[];
   scheduledAt: ISODate | null;
   status: BroadcastStatus;
   createdBy: string;
   createdAt: ISODate;
 };
 
+export type FailReason = "not_on_whatsapp" | "wrong_number" | "not_sent" | "other";
+
 export type BroadcastRecipient = {
+  id: string;
   broadcastId: string;
+  /** Tamu utama. */
   guestId: string;
+  /** F-WAQ-12: tamu lain dengan nomor sama yang digabung ke satu pesan. */
+  mergedGuestIds: string[];
   status: DeliveryStatus;
   providerMessageId: string | null;
   error: string | null;
   sentAt: ISODate | null;
+  /* ---- kanal manual ---- */
+  failReason: FailReason | null;
+  sender: "team" | "client" | null;
+  /** Bagian siapa: tim (standar) atau klien (kirim sendiri). */
+  assignedTo: "team" | "client";
+  sentBy: string | null;
+  sessionId: string | null;
+  batchNo: number | null;
+  attempt: number;
+  kind: "invitation" | "reminder";
+  phoneUsed: string | null;
+  salutation: string | null;
+  lockedBy: string | null;
+  lockedUntil: ISODate | null;
+  claimedAt: ISODate | null;
+  /** Admin meminta klien mengoreksi nomor (F-WAQ-21). */
+  correctionRequestedAt: ISODate | null;
+  updatedAt: ISODate;
 };
+
+/** Jejak setiap konfirmasi kirim (riwayat, batas harian per nomor klien). */
+export type SendLog = {
+  id: string;
+  recipientId: string;
+  broadcastId: string;
+  eventId: string;
+  clientKey: string;
+  status: "sent" | "failed";
+  failReason: FailReason | null;
+  sender: "team" | "client";
+  actor: string;
+  sessionId: string | null;
+  batchNo: number;
+  attempt: number;
+  kind: "invitation" | "reminder";
+  phoneUsed: string | null;
+  at: ISODate;
+};
+
+export type SendSession = {
+  id: string;
+  eventId: string;
+  broadcastId: string;
+  operator: string;
+  deviceLabel: string;
+  status: SendSessionStatus;
+  scheduledAt: ISODate | null;
+  startedAt: ISODate | null;
+  endedAt: ISODate | null;
+  sentCount: number;
+  failedCount: number;
+  pace: SendPace;
+  pausedReason: string | null;
+  logoutChecklist: { loggedOut: boolean; clientConfirmed: boolean; profileCleaned: boolean; at: ISODate } | null;
+};
+
+/** Pembukaan link pribadi tamu (F-WAQ-50). Pencatatan dibangun di Tahap 5. */
+export type InvitationOpen = {
+  guestId: string;
+  firstOpenedAt: ISODate;
+  lastOpenedAt: ISODate;
+  openCount: number;
+};
+
+/** Buka kunci batas harian oleh admin (tercatat di audit). */
+export type DailyLimitUnlock = { clientKey: string; date: string; reason: string; by: string; at: ISODate };
 
 export type AuditLog = {
   id: string;

@@ -27,13 +27,14 @@ export default async function EventOverviewPage({ params }: PageProps<"/admin/ac
     .sort((a, z) => z.checkedInAt.localeCompare(a.checkedInAt))
     .slice(0, 10);
   const companions = b.rsvps.filter((r) => r.status === "attending").reduce((n, r) => n + r.companions, 0);
-  const anySent = b.recipients.some((r) => r.status !== "failed" && r.status !== "queued");
+  const anySent = b.recipients.some((r) => r.status === "sent" || r.status === "delivered" || r.status === "read");
 
   const steps = [
     { done: b.guests.some((g) => g.source === "invited"), label: "Daftar tamu terisi", href: "tamu" },
     { done: b.invitation?.status === "published", label: "Undangan diterbitkan", href: "undangan" },
     ...(order ? [{ done: Boolean(order.previewApprovedAt), label: "Pratinjau disetujui klien", href: `/admin/pesanan/${order.id}` }] : []),
-    { done: anySent, label: "Undangan disebar ke tamu", href: "broadcast" },
+    { done: order?.wa.status === "approved", label: "Teks undangan WhatsApp disetujui", href: order ? `/admin/pesanan/${order.id}#teks-wa` : "antrian" },
+    { done: anySent, label: "Undangan dikirim ke tamu", href: "antrian" },
     { done: b.ushers.some((u) => !u.revokedAt), label: "Akses usher dibuat", href: "akses" },
     { done: b.clientAccess.some((c) => !c.revokedAt), label: "Link pantau klien dibuat", href: "akses" },
   ];

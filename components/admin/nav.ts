@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   LayoutTemplate,
   Mail,
+  MessageSquareText,
   Package,
   Receipt,
   Send,
@@ -31,7 +32,8 @@ export const ADMIN_NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/template", label: "Template", icon: LayoutTemplate },
       { href: "/admin/undangan", label: "Undangan", icon: Mail },
-      { href: "/admin/broadcast", label: "Broadcast", icon: Send },
+      { href: "/admin/teks-undangan", label: "Teks Undangan", icon: MessageSquareText },
+      { href: "/admin/antrian", label: "Antrian Kirim", icon: Send },
     ],
   },
   {

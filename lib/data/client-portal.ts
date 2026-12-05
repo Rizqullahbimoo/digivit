@@ -186,11 +186,12 @@ function cleanGuests(guests: DraftGuest[]): DraftGuest[] {
  * Kirim form (PRD 4.3: Draf → Menunggu DP). Validasi ulang penuh di server; harga, DP, dan
  * snapshot paket dihitung dari data server (bukan dari browser).
  */
-export function submitOrder(clientId: string, draftId: string, termsAccepted: boolean): Result<{ orderId: string }> {
+export function submitOrder(clientId: string, draftId: string, termsAccepted: boolean, waClauseAccepted: boolean): Result<{ orderId: string }> {
   const d = db();
   const draft = d.orderDrafts.find((x) => x.id === draftId && x.clientId === clientId);
   if (!draft) return { ok: false, reason: "Draf tidak ditemukan. Muat ulang halaman." };
   if (!termsAccepted) return { ok: false, reason: "Setujui syarat layanan terlebih dahulu.", fieldErrors: { terms: "Wajib disetujui." } };
+  if (!waClauseAccepted) return { ok: false, reason: "Setujui ketentuan pengiriman undangan WhatsApp terlebih dahulu.", fieldErrors: { waClause: "Wajib disetujui." } };
   const data = draft.data;
   const bad = firstInvalidStep(data);
   if (bad >= 0) return { ok: false, reason: "Masih ada isian yang perlu dilengkapi.", fieldErrors: { step: String(bad) } };
@@ -220,6 +221,9 @@ export function submitOrder(clientId: string, draftId: string, termsAccepted: bo
     cancellationTermsAcceptedAt: now(),
     previewApprovedAt: null,
     previewRevisionCount: 0,
+    wa: { templateId: null, text: "", status: "none", note: null, submittedAt: null, approvedAt: null, approvedBy: null },
+    waClauseAcceptedAt: now(),
+    waClauseRecord: null,
     adminNotes: "",
     isNew: true,
     createdBy: "client",

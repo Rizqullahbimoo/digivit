@@ -9,6 +9,7 @@ import {
   PAYMENT_STATUS,
   PAYMENT_TRANSACTION_STATUS,
   RSVP_STATUS,
+  WA_TEXT_STATUS,
   type BadgeTone,
   type BroadcastStatus,
   type CheckinStatus,
@@ -18,6 +19,7 @@ import {
   type PaymentStatus,
   type PaymentTransactionStatus,
   type RsvpStatus,
+  type WaTextStatus,
 } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
@@ -90,3 +92,4 @@ export const BroadcastStatusBadge = make<BroadcastStatus>(BROADCAST_STATUS, "Sta
 export const DeliveryStatusBadge = make<DeliveryStatus>(DELIVERY_STATUS, "Status kirim");
 export const RsvpStatusBadge = make<RsvpStatus>(RSVP_STATUS, "RSVP");
 export const CheckinStatusBadge = make<CheckinStatus>(CHECKIN_STATUS, "Kehadiran");
+export const WaTextStatusBadge = make<WaTextStatus>(WA_TEXT_STATUS, "Teks WhatsApp");

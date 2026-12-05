@@ -153,7 +153,20 @@ function HeroCard({ order: o }: { order: ClientOrderCard }) {
           label="Undangan terkirim"
           icon={<Mail />}
           value={o.delivery ? `${o.delivery.sent} / ${o.delivery.total}` : "—"}
-          supporting={o.delivery ? (o.delivery.failed ? `${o.delivery.failed} gagal terkirim, sedang ditangani admin.` : `${o.delivery.read} sudah dibaca.`) : "Undangan dikirim setelah pratinjau disetujui."}
+          supporting={
+            o.delivery
+              ? o.delivery.failed || o.delivery.needsFix
+                ? `${o.delivery.failed + o.delivery.needsFix} perlu ditangani (nomor salah/kosong). ${o.delivery.opened} sudah membuka.`
+                : `${o.delivery.opened} sudah membuka (RSVP/check-in).`
+              : "Undangan dikirim setelah pratinjau disetujui."
+          }
+          action={
+            o.delivery ? (
+              <Button asChild variant="secondary" size="sm">
+                <Link href={`/klien/pesanan/${o.id}#status-undangan`}>Lihat status</Link>
+              </Button>
+            ) : null
+          }
         />
         <StatCard
           label="Konfirmasi kehadiran"

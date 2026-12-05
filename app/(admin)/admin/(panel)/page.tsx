@@ -8,6 +8,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, StatCard } f
 import { EmptyState } from "@/components/ui/empty-state";
 import { Banner } from "@/components/ui/state";
 import { getDashboard } from "@/lib/data/repo";
+import { listOverdueSessions } from "@/lib/data/send-queue-repo";
+import { SESSION_MAX_HOURS } from "@/lib/domain/send-queue";
 import { daysUntil, hLabel } from "@/lib/domain/dates";
 import { formatDate, formatRupiah, formatTime } from "@/lib/format";
 import { ORDER_STATUS } from "@/lib/status";
@@ -18,6 +20,7 @@ const ACTOR_LABEL = { admin: "Admin", klien: "Klien", sistem: "Sistem" } as cons
 
 export default async function DashboardPage() {
   const d = await getDashboard();
+  const overdueSessions = listOverdueSessions();
   const t = d.totals;
   const attentionCount = d.attention.newOrders.length + d.attention.paymentsToVerify.length + d.attention.unpaidNearEvent.length + d.attention.dpToReview.length;
 
@@ -38,6 +41,21 @@ export default async function DashboardPage() {
           </>
         }
       />
+
+      {overdueSessions.length ? (
+        <Banner tone="danger" icon={<AlertTriangle />} title={`Sesi kirim WhatsApp terbuka lebih dari ${SESSION_MAX_HOURS} jam atau melewati tengah malam`}>
+          <ul className="mt-1 flex flex-col gap-1">
+            {overdueSessions.map((s) => (
+              <li key={s.id}>
+                <Link className="font-semibold underline" href={`/admin/acara/${s.eventId}/antrian`}>
+                  {s.eventName}
+                </Link>{" "}
+                · {s.deviceLabel}. Akhiri sesi dan pastikan WhatsApp klien sudah logout.
+              </li>
+            ))}
+          </ul>
+        </Banner>
+      ) : null}
 
       <section aria-labelledby="ringkasan" className="flex flex-col gap-3">
         <h2 id="ringkasan" className="sr-only">

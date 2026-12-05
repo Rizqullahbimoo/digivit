@@ -6,7 +6,10 @@ import { ACTION_TARGET, broadcastEligibility, dpResolutionOnStop, formatOrderNum
 import { dpDueAt } from "@/lib/domain/client-portal";
 import { computeDp, derivePaymentStatus, settlementDueDates } from "@/lib/domain/payments";
 import { normalizePhone } from "@/lib/domain/phone";
+import { DEFAULT_RULES, EMPTY_PACE } from "@/lib/domain/send-queue";
 import type {
+  Broadcast,
+  BroadcastRecipient,
   CategoryColor,
   DigivitEvent,
   EventSettings,
@@ -25,6 +28,7 @@ import { formatDate, formatTime } from "@/lib/format";
 import { guestLink } from "@/lib/links";
 import type { OrderStatus } from "@/lib/status";
 import { db } from "./mock-db";
+import { syncGuestToQueue } from "./send-queue";
 
 /**
  * Operasi tulis untuk basis data DEMO. Logika bisnis ada di lib/domain;
@@ -176,6 +180,10 @@ export function createOrderByAdmin(input: AdminOrderInput, adminName: string): R
     cancellationTermsAcceptedAt: now(),
     previewApprovedAt: null,
     previewRevisionCount: 0,
+    wa: { templateId: null, text: "", status: "none", note: null, submittedAt: null, approvedAt: null, approvedBy: null },
+    // Pesanan dibuat admin: klausul 7.4 disetujui di luar sistem (dicatat saat klien menautkan WhatsApp).
+    waClauseAcceptedAt: null,
+    waClauseRecord: null,
     adminNotes: `Dibuat oleh ${adminName} atas nama klien.`,
     isNew: false,
     createdBy: "admin",
@@ -365,7 +373,7 @@ export type EventInput = {
 
 function insertEvent(input: EventInput): DigivitEvent {
   const d = db();
-  const ev: DigivitEvent = { id: newId("evt"), vendorId: d.vendorId, orderId: null, ...input, status: "draft", walkinToken: generateAccessToken(), createdAt: now(), updatedAt: now() };
+  const ev: DigivitEvent = { id: newId("evt"), vendorId: d.vendorId, orderId: null, ...input, status: "draft", noticeOpening: "neutral", walkinToken: generateAccessToken(), createdAt: now(), updatedAt: now() };
   d.events.push(ev);
   return ev;
 }
@@ -424,6 +432,7 @@ export function insertGuest(eventId: string, g: GuestInput, source: Guest["sourc
   const guest: Guest = { id: newId("gst"), eventId, code, source, consentAt: null, photoId: null, createdAt: now(), updatedAt: now(), ...g };
   d.guests.push(guest);
   d.rsvps.push({ guestId: guest.id, status: "pending", companions: 0, respondedAt: null });
+  syncGuestToQueue(guest.id, "insert"); // F-WAQ-20: tamu susulan masuk Antrian Kirim
   return guest;
 }
 
@@ -446,6 +455,7 @@ export function updateGuest(guestId: string, g: GuestInput, adminName: string): 
   if (!guest) return { ok: false, reason: "Tamu tidak ditemukan." };
   if (duplicateContact(guest.eventId, g.phone, g.email, guestId)) return { ok: false, reason: "Nomor WhatsApp atau email sudah dipakai tamu lain di acara ini." };
   Object.assign(guest, g, { updatedAt: now() });
+  syncGuestToQueue(guest.id, "update");
   audit({ eventId: guest.eventId, actor: adminName, action: "guest_updated", summary: `Data tamu "${guest.name}" diperbarui.` });
   return { ok: true };
 }
@@ -458,6 +468,7 @@ export function deleteGuest(guestId: string, adminName: string): Result {
   d.guests = d.guests.filter((x) => x.id !== guestId);
   d.rsvps = d.rsvps.filter((r) => r.guestId !== guestId);
   d.checkins = d.checkins.filter((c) => c.guestId !== guestId);
+  syncGuestToQueue(guestId, "delete");
   audit({ eventId: guest.eventId, actor: adminName, action: "delete_guest", summary: `Tamu "${guest.name}" dihapus${checkedIn ? " (sudah check-in)" : ""}.` });
   return { ok: true };
 }
@@ -593,6 +604,8 @@ export function setInvitationPublished(eventId: string, published: boolean, admi
 /* =========================== Broadcast =========================== */
 
 /**
+ * BACKLOG (kanal API, tidak dipakai sejak Tahap 4b): menu Broadcast diarahkan ke Antrian Kirim
+ * semi-manual (lib/data/send-queue.ts). Disimpan agar bisa dipakai lagi bila WhatsApp API diputuskan.
  * PRD US-A15: sistem mengirim ke tamu bernomor valid lewat MessagingService.
  * `mode = "new"` mengirim ke tamu yang belum pernah berhasil dikirimi (kirim pertama / susulan);
  * `mode = "retry"` hanya ke penerima yang gagal.
@@ -621,11 +634,12 @@ export async function sendBroadcast(eventId: string, body: string, mode: "new" |
 
   if (targets.length === 0) return { ok: false, reason: mode === "retry" ? "Tidak ada pesan gagal untuk dikirim ulang." : "Semua tamu bernomor WhatsApp sudah dikirimi undangan." };
 
-  const brd = { id: newId("brd"), eventId, channel: "whatsapp_api" as const, providerTemplateName: "undangan_acara_v1", messageBody: body, scheduledAt, status: (scheduledAt ? "scheduled" : "sending") as "scheduled" | "sending", createdBy: adminName, createdAt: now() };
+  const brd: Broadcast = { id: newId("brd"), eventId, channel: "whatsapp_api", providerTemplateName: "undangan_acara_v1", messageBody: body, reminderBody: "", messageTextLockedAt: null, rules: { ...DEFAULT_RULES }, clientSelfSend: false, clientPace: { ...EMPTY_PACE }, salutationByCategory: {}, textHistory: [], scheduledAt, status: scheduledAt ? "scheduled" : "sending", createdBy: adminName, createdAt: now() };
   d.broadcasts.push(brd);
+  const apiRecipient = (g: Guest): BroadcastRecipient => ({ id: newId("rcp"), broadcastId: brd.id, guestId: g.id, mergedGuestIds: [], status: "queued", providerMessageId: null, error: null, sentAt: null, failReason: null, sender: null, assignedTo: "team", sentBy: null, sessionId: null, batchNo: null, attempt: 1, kind: "invitation", phoneUsed: g.phone, salutation: null, lockedBy: null, lockedUntil: null, claimedAt: null, correctionRequestedAt: null, updatedAt: now() });
 
   if (scheduledAt) {
-    targets.forEach((g) => d.recipients.push({ broadcastId: brd.id, guestId: g.id, status: "queued", providerMessageId: null, error: null, sentAt: null }));
+    targets.forEach((g) => d.recipients.push(apiRecipient(g)));
     audit({ eventId, actor: adminName, action: "broadcast_scheduled", summary: `Broadcast dijadwalkan untuk ${targets.length} tamu.` });
     return { ok: true, data: { queued: targets.length, accepted: 0, failed: 0, scheduled: true } };
   }
@@ -634,8 +648,7 @@ export async function sendBroadcast(eventId: string, body: string, mode: "new" |
   let accepted = 0;
   let failed = 0;
   for (const g of targets) {
-    const rec = { broadcastId: brd.id, guestId: g.id, status: "queued" as const, providerMessageId: null as string | null, error: null as string | null, sentAt: null as string | null };
-    d.recipients.push(rec);
+    d.recipients.push(apiRecipient(g));
     const stored = d.recipients[d.recipients.length - 1];
     if (!g.phone) {
       stored.status = "failed";
@@ -656,7 +669,7 @@ export async function sendBroadcast(eventId: string, body: string, mode: "new" |
       failed++;
     }
   }
-  (brd as { status: string }).status = "done";
+  brd.status = "done";
   if (order && order.status === "ready_to_send") setOrderStatus(order, "sent", "admin", `Broadcast ke ${accepted} tamu.`);
   audit({ eventId, actor: adminName, action: mode === "retry" ? "broadcast_retry" : "broadcast_sent", summary: `${accepted} pesan diterima penyedia (${svc.providerName}), ${failed} gagal.` });
   return { ok: true, data: { queued: targets.length, accepted, failed, scheduled: false } };

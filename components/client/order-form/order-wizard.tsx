@@ -3,7 +3,9 @@
 import { ArrowLeft, ArrowRight, Check, CloudCheck, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { WA_CLAUSE_IS_DRAFT, WA_CLAUSE_POINTS, WA_CLAUSE_TITLE } from "@/config/whatsapp";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/field";
 import { Banner } from "@/components/ui/state";
@@ -43,6 +45,7 @@ export function OrderWizard(props: Props) {
   const [saving, setSaving] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [terms, setTerms] = useState(false);
+  const [waClause, setWaClause] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const dirty = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -146,7 +149,7 @@ export function OrderWizard(props: Props) {
     }
     const id = await save(step);
     if (!id) return setSubmitting(false);
-    const r = await submitClientOrder({ draftId: id, termsAccepted: terms });
+    const r = await submitClientOrder({ draftId: id, termsAccepted: terms, waClauseAccepted: waClause });
     if (!r.ok) {
       setSubmitting(false);
       if (r.fieldErrors?.step) goto(Number(r.fieldErrors.step));
@@ -246,7 +249,7 @@ export function OrderWizard(props: Props) {
           {step === 2 ? <PackageStep packages={props.packages} value={data.packageId} onChange={update("packageId")} error={errors.packageId} locked={revise} /> : null}
           {step === 3 ? <TemplateStep value={data.templateId} onChange={(v) => update("templateId")(v as TemplateId)} error={errors.templateId} /> : null}
           {step === 4 ? <GuestsStep guests={data.guests} set={update("guests")} error={errors.guests} maxInvites={pkg?.maxInvites ?? null} editable={!revise || (props as { guestsEditable: boolean }).guestsEditable} /> : null}
-          {step === 5 ? <Summary data={data} pkg={pkg} onEdit={goto} revise={revise} terms={terms} setTerms={setTerms} /> : null}
+          {step === 5 ? <Summary data={data} pkg={pkg} onEdit={goto} revise={revise} terms={terms} setTerms={setTerms} waClause={waClause} setWaClause={setWaClause} /> : null}
 
           <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-between">
             {step > (revise ? 1 : 0) ? (
@@ -263,7 +266,7 @@ export function OrderWizard(props: Props) {
                 <ArrowRight aria-hidden />
               </Button>
             ) : (
-              <Button size="lg" onClick={submit} disabled={!revise && !terms} loading={submitting} loadingText="Mengirim…">
+              <Button size="lg" onClick={submit} disabled={!revise && (!terms || !waClause)} loading={submitting} loadingText="Mengirim…">
                 <Send aria-hidden />
                 {revise ? "Kirim Perbaikan" : "Kirim Pesanan & Lanjut Bayar DP"}
               </Button>
@@ -275,7 +278,7 @@ export function OrderWizard(props: Props) {
   );
 }
 
-function Summary({ data, pkg, onEdit, revise, terms, setTerms }: { data: OrderFormDraftData; pkg: Package | null; onEdit: (s: number) => void; revise: boolean; terms: boolean; setTerms: (v: boolean) => void }) {
+function Summary({ data, pkg, onEdit, revise, terms, setTerms, waClause, setWaClause }: { data: OrderFormDraftData; pkg: Package | null; onEdit: (s: number) => void; revise: boolean; terms: boolean; setTerms: (v: boolean) => void; waClause: boolean; setWaClause: (v: boolean) => void }) {
   const tz = data.event.timezone as EventTimezone;
   const at = data.event.date && data.event.time ? fromLocalInput(`${data.event.date}T${data.event.time}`, tz) : null;
   const tpl = data.templateId ? getTemplate(data.templateId as TemplateId) : null;
@@ -331,6 +334,21 @@ function Summary({ data, pkg, onEdit, revise, terms, setTerms }: { data: OrderFo
             <li>Pelunasan jatuh tempo H-1 acara. Laporan kehadiran dibuka setelah lunas.</li>
           </ul>
           <Checkbox checked={terms} onChange={(e) => setTerms(e.target.checked)} label="Saya telah membaca dan menyetujui ketentuan pembatalan di atas." className="text-fg" />
+        </div>
+      ) : null}
+      {!revise ? (
+        <div className="flex flex-col gap-2 rounded-card border border-border bg-surface p-4 text-body-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-semibold text-fg">{WA_CLAUSE_TITLE}</p>
+            {WA_CLAUSE_IS_DRAFT ? <Badge tone="warning">Draf, menunggu tinjauan hukum</Badge> : null}
+          </div>
+          <p className="text-fg-muted">Undangan dikirim tim Digivit dari nomor WhatsApp Anda sendiri, agar tamu menerima pesan dari nomor yang mereka kenal.</p>
+          <ol className="list-decimal pl-5 text-fg-muted">
+            {WA_CLAUSE_POINTS.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ol>
+          <Checkbox checked={waClause} onChange={(e) => setWaClause(e.target.checked)} label="Saya menyetujui ketentuan pengiriman undangan WhatsApp di atas." className="text-fg" />
         </div>
       ) : (
         <Banner tone="info">Perbaikan dikirim kembali ke admin Digivit untuk diverifikasi. Paket dan invoice tidak berubah.</Banner>

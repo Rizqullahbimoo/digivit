@@ -8,7 +8,7 @@ const TABS = [
   { seg: "", label: "Ringkasan" },
   { seg: "tamu", label: "Tamu" },
   { seg: "undangan", label: "Undangan" },
-  { seg: "broadcast", label: "Broadcast" },
+  { seg: "antrian", label: "Antrian Kirim" },
   { seg: "check-in", label: "Check-in" },
   { seg: "laporan", label: "Laporan" },
   { seg: "akses", label: "Tim Usher & Klien" },

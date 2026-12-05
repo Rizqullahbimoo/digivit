@@ -6,26 +6,30 @@ import { TEMPLATES } from "@/lib/domain/templates";
 import type { Order } from "@/lib/domain/types";
 import { expireOverdueOrders } from "./client-portal";
 import { db } from "./mock-db";
+import { clientSendStatus, latestDeliveryByGuest, openedState } from "./send-queue-repo";
+import { waTextEditable } from "./send-queue";
 
 /**
  * Lapisan baca portal klien. Semua fungsi difilter `clientId` dari sesi (padanan RLS
  * `client_id`). Data internal admin (catatan internal, audit, data acara lain) tidak ikut.
  */
 
+/** Status undangan per tamu dari Antrian Kirim (C10): Terkirim/Gagal/Belum/Perlu perbaikan + sudah membuka. */
 function deliverySummary(eventId: string | null) {
   if (!eventId) return null;
   const d = db();
   const guests = d.guests.filter((g) => g.eventId === eventId && g.source === "invited");
-  const brdIds = new Set(d.broadcasts.filter((b) => b.eventId === eventId).map((b) => b.id));
-  const latest = new Map<string, string>();
-  for (const r of d.recipients.filter((x) => brdIds.has(x.broadcastId))) latest.set(r.guestId, r.status);
-  const count = (s: string[]) => guests.filter((g) => s.includes(latest.get(g.id) ?? "")).length;
+  const latest = latestDeliveryByGuest(eventId);
+  const st = (g: { id: string }) => latest.get(g.id)?.status ?? "";
+  const count = (s: string[]) => guests.filter((g) => s.includes(st(g))).length;
+  const sentGuests = guests.filter((g) => ["sent", "delivered", "read"].includes(st(g)));
   return {
     total: guests.length,
-    sent: count(["sent", "delivered", "read"]),
-    read: count(["read"]),
+    sent: sentGuests.length,
+    opened: sentGuests.filter((g) => openedState(g.id).opened).length,
     failed: count(["failed"]),
-    queued: count(["queued"]),
+    needsFix: count(["needs_fix"]),
+    pending: count(["pending", "queued"]),
     notSent: guests.filter((g) => !latest.has(g.id)).length,
   };
 }
@@ -102,6 +106,8 @@ export async function getClientOrder(clientId: string, orderId: string) {
     photos: d.orderPhotos.filter((p) => p.orderId === order.id).map((p) => p.id),
     canEditGuests: canClientEditGuests(order.status),
     template: TEMPLATES.find((t) => t.id === order.requestedTemplateId) ?? null,
+    sendStatus: clientSendStatus(order),
+    waTextEditable: waTextEditable(order),
   });
 }
 
@@ -145,9 +151,8 @@ export async function getClientGuests(clientId: string, orderId: string) {
   const cats = new Map(d.categories.filter((c) => c.eventId === event.id).map((c) => [c.id, c.name]));
   const rsvp = new Map(d.rsvps.map((r) => [r.guestId, r.status]));
   const valid = new Map(d.checkins.filter((c) => c.eventId === event.id && c.status === "valid").map((c) => [c.guestId, c.checkedInAt]));
-  const brdIds = new Set(d.broadcasts.filter((b) => b.eventId === event.id).map((b) => b.id));
-  const delivery = new Map<string, string>();
-  for (const r of d.recipients.filter((x) => brdIds.has(x.broadcastId))) delivery.set(r.guestId, r.status);
+  const latest = latestDeliveryByGuest(event.id);
+  const delivery = new Map([...latest].map(([gid, r]) => [gid, r.status as string]));
   return structuredClone({
     ...base,
     mode: "event" as const,

@@ -43,6 +43,9 @@ urutan kerja → instruksi founder per tahap. Konflik lain: catat dan tanyakan k
 - `components/client/` shell, form pemesanan (`order-form/`), pembayaran, pratinjau, daftar tamu, papan kehadiran; `components/invitation/invitation-preview.tsx` pratinjau undangan bersama admin & klien
 - `lib/client-session.ts` sesi klien (cookie HMAC path /klien, `requireClient()`); `lib/actions/client.ts` server action klien; `lib/data/client-portal.ts` tulis (kepemilikan dicek per `clientId`), `lib/data/client-repo.ts` baca; `lib/data/invoice-pdf.tsx`
 - `lib/payments/gateway.ts` abstraksi gateway (`PAYMENT_PROVIDER=mock` = SIMULASI DEMO); `lib/domain/{client-portal,order-form,gateway,password,password-rules,images}.ts` logika murni + tes
+- Antrian Kirim WhatsApp semi-manual (Tahap 4b, `docs/Kebutuhan-Antrian-Kirim-WhatsApp.md`): admin `app/(admin)/admin/(panel)/{antrian,teks-undangan,acara/[id]/antrian}` (`/broadcast` dialihkan), klien `app/klien/(portal)/pesanan/[id]/{teks-undangan,kirim}`, ekspor `app/api/admin/acara/[id]/antrian`
+- `lib/domain/send-queue.ts` logika murni (variabel teks, validasi, ritme jeda/batch/batas harian, transisi status) + tes; `lib/data/send-queue.ts` tulis, `lib/data/send-queue-repo.ts` baca; `lib/actions/send-queue.ts`; `config/whatsapp.ts` teks bawaan DEMO, imbauan, panduan tautan, klausul 7.4 (DRAF); `components/admin/send-queue/`, `components/client/send/`, `components/send/`
+- Semi-manual BUKAN pengiriman sistem: sistem hanya membentuk link chat (web.whatsapp.com / wa.me) dan mencatat konfirmasi manusia. Jangan menambah otomasi klik, gateway QR tidak resmi, atau penyimpanan sesi/isi chat WhatsApp. Broadcast API (`sendBroadcast`) tetap di backlog lewat `MessagingService`
 - Rencana: `app/g/[kode]` QR tamu, `app/i/[slug]` undangan, `app/api/webhooks/whatsapp`, `supabase/migrations/`, `templates/undangan/`
 
 ## Aturan yang tidak boleh dilanggar

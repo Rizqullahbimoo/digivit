@@ -6,6 +6,11 @@ import type {
   Checkin,
   Client,
   ClientAccess,
+  DailyLimitUnlock,
+  InvitationOpen,
+  MessageTemplate,
+  SendLog,
+  SendSession,
   DigivitEvent,
   Guest,
   GuestCategory,
@@ -58,6 +63,12 @@ export type MockDb = {
   invitations: Invitation[];
   broadcasts: Broadcast[];
   recipients: BroadcastRecipient[];
+  /* Antrian Kirim WhatsApp (Tahap 4b) */
+  messageTemplates: MessageTemplate[];
+  sendSessions: SendSession[];
+  sendLogs: SendLog[];
+  invitationOpens: InvitationOpen[];
+  dailyUnlocks: DailyLimitUnlock[];
   audit: AuditLog[];
   seq: { order: number; invoice: number };
 };

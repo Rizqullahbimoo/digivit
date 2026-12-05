@@ -122,11 +122,14 @@ export function orderProgress(order: Pick<Order, "status" | "paymentStatus">): P
 
 /** Langkah berikutnya yang perlu dilakukan klien (untuk kartu utama dashboard). */
 export type ClientNextAction =
-  | { kind: "pay_dp" | "reupload_proof" | "pay_settlement" | "review_preview" | "fix_order" | "unlock_results"; label: string }
+  | { kind: "pay_dp" | "reupload_proof" | "pay_settlement" | "review_preview" | "fix_order" | "unlock_results" | "choose_wa_text"; label: string }
   | { kind: "wait"; label: string }
   | null;
 
-export function clientNextAction(order: Pick<Order, "status" | "paymentStatus" | "resultsLocked">, payments: Pick<Payment, "type" | "status">[]): ClientNextAction {
+export function clientNextAction(order: Pick<Order, "status" | "paymentStatus" | "resultsLocked"> & { wa?: Pick<Order["wa"], "status"> }, payments: Pick<Payment, "type" | "status">[]): ClientNextAction {
+  // Tahap 4b: teks undangan WhatsApp dipilih klien setelah acara dibuat, sebelum dikirim.
+  const needsWaText = order.wa && ["none", "draft", "changes_requested"].includes(order.wa.status);
+  const waText: ClientNextAction = { kind: "choose_wa_text", label: order.wa?.status === "changes_requested" ? "Perbaiki Teks Undangan WhatsApp" : "Pilih Teks Undangan WhatsApp" };
   const dp = payments.find((p) => p.type === "dp");
   const settlement = payments.find((p) => p.type === "settlement");
   switch (order.status) {
@@ -138,17 +141,19 @@ export function clientNextAction(order: Pick<Order, "status" | "paymentStatus" |
     case "needs_revision":
       return { kind: "fix_order", label: "Perbaiki Data Pesanan" };
     case "processing":
-      return { kind: "wait", label: "Undangan Anda sedang kami siapkan." };
+      return needsWaText ? waText : { kind: "wait", label: "Undangan Anda sedang kami siapkan." };
     case "awaiting_client_approval":
       return { kind: "review_preview", label: "Tinjau Pratinjau Undangan" };
     case "results_held":
       return { kind: "unlock_results", label: "Selesaikan Pelunasan" };
-    default:
-      if (order.paymentStatus === "dp" && settlement && (settlement.status === "pending" || settlement.status === "rejected")) {
-        return { kind: "pay_settlement", label: "Bayar Pelunasan" };
-      }
-      return null;
+    case "ready_to_send":
+      if (needsWaText) return waText;
+      break;
   }
+  if (order.paymentStatus === "dp" && settlement && (settlement.status === "pending" || settlement.status === "rejected")) {
+    return { kind: "pay_settlement", label: "Bayar Pelunasan" };
+  }
+  return null;
 }
 
 /** Penjelasan status untuk klien (bahasa sapaan "Anda"; label badge tetap dari lib/status.ts). */

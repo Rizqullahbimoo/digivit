@@ -67,7 +67,7 @@ const baseOrder = (p: Partial<Order> = {}): Order => ({
   totalAmount: 5_000_000, dpAmount: 2_500_000,
   eventDetails: { name: "E", type: "wedding", startsAt: "2026-12-19T03:00:00Z", timezone: "Asia/Jakarta", venueName: "", venueAddress: "", mapUrl: "", notes: "" },
   requestedTemplateId: null, draftGuests: [], status: "awaiting_verification", paymentStatus: "dp", resultsLocked: false,
-  eventId: null, cancellationTermsAcceptedAt: null, previewApprovedAt: null, previewRevisionCount: 0, adminNotes: "", isNew: false,
+  eventId: null, cancellationTermsAcceptedAt: null, previewApprovedAt: null, previewRevisionCount: 0, wa: { templateId: null, text: "", status: "none", note: null, submittedAt: null, approvedAt: null, approvedBy: null }, waClauseAcceptedAt: null, waClauseRecord: null, adminNotes: "", isNew: false,
   createdBy: "client", stoppedBy: null, dpResolution: null, dpResolutionNote: null, dpResolvedBy: null, dpResolvedAt: null,
   createdAt: "", updatedAt: "", ...p,
 });

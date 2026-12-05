@@ -8,6 +8,7 @@ import { CancelOrder } from "@/components/client/cancel-order";
 import { EventWhen, nextActionHref } from "@/components/client/order-bits";
 import { ClientHeader, ClientPage } from "@/components/client/page";
 import { ProgressTimeline } from "@/components/client/progress-timeline";
+import { SendStatusCard } from "@/components/client/send/send-status-card";
 import { Badge, OrderStatusBadge, PaymentStatusBadge, PaymentTransactionBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -140,6 +141,8 @@ export default async function ClientOrderPage({ params }: PageProps<"/klien/pesa
               ) : null}
             </CardContent>
           </Card>
+
+          {d.sendStatus ? <SendStatusCard orderId={order.id} status={d.sendStatus} textEditable={d.waTextEditable} /> : null}
 
           <Card>
             <CardHeader>

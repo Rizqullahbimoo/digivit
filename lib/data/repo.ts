@@ -1,4 +1,5 @@
 import "server-only";
+import { FAIL_REASONS } from "@/lib/domain/send-queue";
 import { connection } from "next/server";
 import { localDateKey } from "@/lib/domain/dates";
 import { attendanceSummary } from "@/lib/domain/guests";
@@ -246,24 +247,6 @@ export async function getNavCounts() {
 
 /* ---------------- Ringkasan lintas acara ---------------- */
 
-export async function listBroadcastOverview() {
-  await connection();
-  const d = db();
-  return d.events.map((e) => {
-    const brds = d.broadcasts.filter((b) => b.eventId === e.id);
-    const ids = new Set(brds.map((b) => b.id));
-    const rec = d.recipients.filter((r) => ids.has(r.broadcastId));
-    return {
-      event: e,
-      order: e.orderId ? d.orders.find((o) => o.id === e.orderId) ?? null : null,
-      lastBroadcast: brds.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null,
-      total: d.guests.filter((g) => g.eventId === e.id && g.source === "invited").length,
-      sent: rec.filter((r) => r.status !== "failed" && r.status !== "queued").length,
-      failed: rec.filter((r) => r.status === "failed").length,
-    };
-  });
-}
-
 export async function listInvitationOverview() {
   await connection();
   const d = db();
@@ -284,7 +267,7 @@ export function buildGuestRows(b: EventBundle) {
     const checkins = b.checkins.filter((c) => c.guestId === g.id).sort((a, z) => a.checkedInAt.localeCompare(z.checkedInAt));
     const valid = checkins.find((c) => c.status === "valid") ?? null;
     const deliveries = b.recipients
-      .filter((r) => r.guestId === g.id)
+      .filter((r) => r.guestId === g.id || r.mergedGuestIds.includes(g.id))
       .sort((a, z) => (brdTime.get(z.broadcastId) ?? "").localeCompare(brdTime.get(a.broadcastId) ?? ""));
     const rsvp = rsvpBy.get(g.id);
     return {
@@ -292,7 +275,7 @@ export function buildGuestRows(b: EventBundle) {
       category: g.categoryId ? catById.get(g.categoryId) ?? null : null,
       rsvpStatus: rsvp?.status ?? "pending",
       rsvpCompanions: rsvp?.companions ?? 0,
-      delivery: deliveries[0] ? { status: deliveries[0].status, error: deliveries[0].error } : null,
+      delivery: deliveries[0] ? { status: deliveries[0].status, error: deliveries[0].failReason ? FAIL_REASONS[deliveries[0].failReason] : deliveries[0].error } : null,
       checkedInAt: valid?.checkedInAt ?? null,
       checkinMethod: valid?.method ?? null,
       checkinHistory: checkins.map((c) => ({ id: c.id, at: c.checkedInAt, status: c.status, method: c.method, wasOffline: c.wasOffline, cancelledBy: c.cancelledBy })),

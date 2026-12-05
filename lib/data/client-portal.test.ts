@@ -33,7 +33,7 @@ function submitNew(clientIdx = 0) {
   const pkg = db().packages.find((p) => p.isActive)!;
   const saved = cp.saveDraft(c.id, null, 5, filledForm(pkg.id));
   if (!saved.ok) throw new Error(saved.reason);
-  const r = cp.submitOrder(c.id, saved.data!.draftId, true);
+  const r = cp.submitOrder(c.id, saved.data!.draftId, true, true);
   if (!r.ok) throw new Error(r.reason);
   return db().orders.find((o) => o.id === r.data!.orderId)!;
 }
@@ -88,11 +88,11 @@ describe("kirim pesanan", () => {
   it("tanpa persetujuan syarat ditolak", () => {
     const c = client(0);
     const saved = cp.saveDraft(c.id, null, 5, filledForm(db().packages[0].id));
-    expect(cp.submitOrder(c.id, draftIdOf(saved), false).ok).toBe(false);
+    expect(cp.submitOrder(c.id, draftIdOf(saved), false, true).ok).toBe(false);
   });
   it("draf klien lain tidak bisa dikirim/diubah (kepemilikan)", () => {
     const saved = cp.saveDraft(client(0).id, null, 0, filledForm(db().packages[0].id));
-    expect(cp.submitOrder(client(1).id, draftIdOf(saved), true).ok).toBe(false);
+    expect(cp.submitOrder(client(1).id, draftIdOf(saved), true, true).ok).toBe(false);
     expect(cp.saveDraft(client(1).id, draftIdOf(saved), 1, filledForm(db().packages[0].id)).ok).toBe(false);
   });
   it("data tidak lengkap ditolak di server walau browser mengirim", () => {
@@ -100,7 +100,7 @@ describe("kirim pesanan", () => {
     const f = filledForm(db().packages[0].id);
     f.event.date = "2020-01-01";
     const saved = cp.saveDraft(c.id, null, 5, f);
-    const r = cp.submitOrder(c.id, draftIdOf(saved), true);
+    const r = cp.submitOrder(c.id, draftIdOf(saved), true, true);
     expect(r.ok).toBe(false);
   });
 });

@@ -11,6 +11,7 @@ export function nextActionHref(orderId: string, next: ClientNextAction) {
   const base = `/klien/pesanan/${orderId}`;
   if (next.kind === "review_preview") return `${base}/pratinjau`;
   if (next.kind === "fix_order") return `${base}/ubah`;
+  if (next.kind === "choose_wa_text") return `${base}/teks-undangan`;
   return `${base}/bayar`;
 }
 
