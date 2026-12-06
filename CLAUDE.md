@@ -3,7 +3,7 @@
 Platform buku tamu digital + undangan online (pengganti buku tamu dan undangan kertas).
 Dijalankan hanya oleh tim Digivit. Spesifikasi lengkap: docs/PRD.md (baca bagian terkait sebelum membuat fitur).
 Acuan semua pekerjaan tampilan (brand, warna, tipografi, komponen, layout, microcopy): docs/Prompt-Desain-Digivit.md.
-Panduan skill & konvensi: docs/Claude-Code-Skills-Digivit.md. Perbaikan yang disetujui untuk nanti: docs/Perbaikan-Tertunda.md. Aturan Next.js versi ini: @AGENTS.md
+Panduan skill & konvensi: docs/Claude-Code-Skills-Digivit.md. Perbaikan yang disetujui untuk nanti: docs/Perbaikan-Tertunda.md. Keputusan founder di luar PRD: docs/Keputusan-Founder.md (tambahkan keputusan baru di sana). Aturan Next.js versi ini: @AGENTS.md
 
 Prioritas bila dokumen bertentangan: logika bisnis/data/status → PRD; tampilan → prompt desain;
 urutan kerja → instruksi founder per tahap. Konflik lain: catat dan tanyakan ke founder, jangan memutuskan sendiri.
