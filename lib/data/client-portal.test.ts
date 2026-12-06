@@ -21,6 +21,7 @@ function filledForm(packageId: string): OrderFormDraftData {
   f.event = { ...f.event, name: "Acara Uji (DEMO)", type: "formal", date: future, time: "10:00", venueName: "Aula Uji", venueAddress: "Jl. Uji No. 1, Jakarta" };
   f.packageId = packageId;
   f.templateId = "formal-corporate";
+  f.music = { wanted: false, note: "" };
   f.guests = [
     { name: "Tamu Satu", phone: "081234567891", institution: null, category: "VIP" },
     { name: "Tamu Dua", phone: null, institution: "PT Contoh", category: null },
@@ -247,5 +248,20 @@ describe("pratinjau, tamu, dan batal", () => {
     expect(o.dpResolution).toBe("forfeited");
     const approval = approvalOrder();
     expect(cp.clientCancelOrder(approval.clientId, approval.id, "Acara ditunda", true).ok).toBe(false);
+  });
+});
+
+describe("permintaan musik & budaya di pesanan", () => {
+  it("tersimpan dari form pemesanan", () => {
+    const c = client(0);
+    const pkg = db().packages.find((p) => p.isActive)!;
+    const f = { ...filledForm(pkg.id), templateId: "adat-nusantara" as const, cultureId: "minang", music: { wanted: true, note: "Instrumental saluang" } };
+    const saved = cp.saveDraft(c.id, null, 5, f);
+    if (!saved.ok) throw new Error(saved.reason);
+    const r = cp.submitOrder(c.id, draftIdOf(saved), true, true);
+    if (!r.ok) throw new Error(r.reason);
+    const order = db().orders.find((o) => o.id === r.data!.orderId)!;
+    expect(order.requestedCultureId).toBe("minang");
+    expect(order.musicRequest).toEqual({ wanted: true, note: "Instrumental saluang" });
   });
 });

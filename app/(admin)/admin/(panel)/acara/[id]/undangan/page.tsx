@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { InvitationEditor } from "@/components/admin/invitation-editor";
 import { AdminPage } from "@/components/admin/page-header";
+import { listEventMusic } from "@/lib/data/invitation-music";
+import { guestQrSvg } from "@/lib/data/invitation-repo";
 import { getEventBundle } from "@/lib/data/repo";
+import { publicInvitationLink } from "@/lib/links";
 import { toLocalInput } from "@/lib/domain/dates";
 import { TEMPLATES } from "@/lib/domain/templates";
 
@@ -19,7 +22,7 @@ export default async function EventInvitationPage({ params }: PageProps<"/admin/
     <AdminPage>
       <div>
         <h2 className="text-h3 text-fg">Undangan Online</h2>
-        <p className="text-body-sm text-fg-muted">Template bersifat tetap. Admin mengisi teks, jadwal, dan memilih warna yang disediakan template; tidak ada editor bebas.</p>
+        <p className="text-body-sm text-fg-muted">Template bersifat tetap. Admin mengisi teks, jadwal, foto dari pesanan, dan memilih warna yang disediakan template; tidak ada editor bebas.</p>
       </div>
       <InvitationEditor
         eventId={e.id}
@@ -30,6 +33,14 @@ export default async function EventInvitationPage({ params }: PageProps<"/admin/
         orderStatus={b.order?.status ?? null}
         sampleGuest={sample}
         venue={{ name: e.venueName, address: e.venueAddress, mapUrl: e.mapUrl }}
+        event={{ name: e.name, clientName: e.clientName, type: e.type, startsAt: e.startsAt }}
+        photoIds={b.orderPhotoIds}
+        publicLink={inv?.slug ? publicInvitationLink(inv.slug) : null}
+        demoQrSvg={await guestQrSvg("contohdemo23")}
+        nowIso={new Date().toISOString()}
+        musicFiles={listEventMusic(e.id)}
+        musicRequest={b.order?.musicRequest ?? null}
+        requestedCultureId={b.order?.requestedCultureId ?? null}
         initial={{
           templateId: inv?.templateId ?? b.order?.requestedTemplateId ?? (e.type === "formal" ? "formal-corporate" : "elegant-classic"),
           paletteId: inv?.content.paletteId ?? "bawaan",
@@ -44,6 +55,12 @@ export default async function EventInvitationPage({ params }: PageProps<"/admin/
             startsAtLocal: toLocalInput(s.startsAt, e.timezone),
             place: s.place,
           })),
+          couple: inv?.content.couple ?? [],
+          coverPhotoId: inv?.content.coverPhotoId ?? null,
+          galleryPhotoIds: inv?.content.galleryPhotoIds ?? [],
+          logoPhotoId: inv?.content.logoPhotoId ?? null,
+          musicId: inv?.content.musicId ?? null,
+          cultureId: inv?.content.cultureId ?? (b.order?.requestedTemplateId === "adat-nusantara" ? (b.order.requestedCultureId ?? "jawa") : null),
         }}
       />
     </AdminPage>

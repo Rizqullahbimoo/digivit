@@ -1,6 +1,7 @@
 import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { usherAccessState, USHER_ACCESS_MESSAGE } from "@/lib/domain/checkin";
 import { findUsherByToken } from "@/lib/data/checkins";
 
@@ -50,6 +51,7 @@ export type UsherSession =
 
 /** Cek token link + cookie sesi + masa berlaku akses. Dipanggil di setiap halaman dan API usher. */
 export async function getUsherSession(token: string): Promise<UsherSession> {
+  await connection();
   const found = findUsherByToken(token);
   if (!found) return { ok: false, reason: "not_found", message: "Link usher tidak valid." };
   const state = usherAccessState(found.usher, found.event, new Date());

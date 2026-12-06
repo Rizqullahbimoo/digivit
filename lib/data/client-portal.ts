@@ -3,7 +3,7 @@ import { z } from "zod";
 import { canClientEditGuests, guardClientCancel, guardClientPreviewDecision, guardClientResubmit, isDpOverdue } from "@/lib/domain/client-portal";
 import { amountMatches, gatewayOrderId, gatewayPaidAt, isValidSignature, mapGatewayStatus, notificationKey, type GatewayNotification } from "@/lib/domain/gateway";
 import { formatOrderNumber } from "@/lib/domain/orders";
-import { MAX_ORDER_PHOTOS, firstInvalidStep, isTemplateId, toEventDetails } from "@/lib/domain/order-form";
+import { MAX_ORDER_PHOTOS, firstInvalidStep, isTemplateId, templateChoice, toEventDetails } from "@/lib/domain/order-form";
 import { hashPassword, hashResetToken, newResetToken, RESET_TOKEN_TTL_MS, verifyPassword } from "@/lib/domain/password";
 import { computeDp } from "@/lib/domain/payments";
 import { normalizePhone } from "@/lib/domain/phone";
@@ -213,6 +213,7 @@ export function submitOrder(clientId: string, draftId: string, termsAccepted: bo
     dpAmount: computeDp(pkg.price),
     eventDetails: toEventDetails(data.event),
     requestedTemplateId: data.templateId,
+    ...templateChoice(data),
     draftGuests: cleanGuests(data.guests),
     status: "draft",
     paymentStatus: "unpaid",
@@ -265,6 +266,7 @@ export function resubmitOrder(clientId: string, orderId: string, data: OrderForm
   if (!isTemplateId(data.templateId, templateIds)) return { ok: false, reason: "Template tidak dikenali." };
   order.eventDetails = toEventDetails(data.event);
   order.requestedTemplateId = data.templateId;
+  Object.assign(order, templateChoice(data));
   if (!order.eventId) order.draftGuests = cleanGuests(data.guests);
   setOrderStatus(order, "awaiting_verification", "klien", "Data pesanan diperbaiki klien.");
   order.isNew = true;

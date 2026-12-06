@@ -178,6 +178,11 @@ function StatusBadges({ row, eventMode, timezone }: { row: Row; eventMode: boole
           Hadir {formatTime(new Date(row.checkedInAt), timezone)}
         </Badge>
       ) : null}
+      {row.rsvpMessage ? (
+        <p className="line-clamp-3 w-full text-caption italic text-fg-body" title={row.rsvpMessage}>
+          <span className="sr-only">Pesan tamu: </span>&ldquo;{row.rsvpMessage}&rdquo;
+        </p>
+      ) : null}
     </div>
   );
 }

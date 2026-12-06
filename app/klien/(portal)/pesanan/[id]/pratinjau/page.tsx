@@ -9,12 +9,20 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Banner } from "@/components/ui/state";
 import { requireClient } from "@/lib/client-session";
 import { getClientOrder, getVendorContact } from "@/lib/data/client-repo";
+import { musicMeta } from "@/lib/data/invitation-music";
+import { guestQrSvg } from "@/lib/data/invitation-repo";
+import { buildInvitationView } from "@/templates/undangan/_shared/build";
 import { previewRevisionsLeft } from "@/lib/domain/client-portal";
 import { waMeLink } from "@/lib/domain/phone";
 import { getTemplate, TEMPLATE_CATEGORY_LABEL } from "@/lib/domain/templates";
 import { formatDate, formatTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Pratinjau Undangan" };
+
+function clientMusic(musicId: string | null) {
+  const m = musicMeta(musicId);
+  return m ? { ...m, src: `/klien/musik/${m.id}` } : null;
+}
 
 export default async function ClientPreviewPage({ params }: PageProps<"/klien/pesanan/[id]/pratinjau">) {
   const { id } = await params;
@@ -44,15 +52,17 @@ export default async function ClientPreviewPage({ params }: PageProps<"/klien/pe
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
           <PreviewSwitcher
-            preview={{
-              palette: tpl.palettes.find((p) => p.id === invitation.content.paletteId) ?? tpl.palettes[0],
-              title: invitation.content.title,
-              hosts: invitation.content.hosts,
-              greeting: invitation.content.greeting,
-              sessions: invitation.content.sessions.map((s) => ({ id: s.id, name: s.name, when: when(s.startsAt), place: s.place || order.eventDetails.venueName })),
-              extraInfo: invitation.content.extraInfo,
-              rsvpLabel: invitation.rsvpDeadline ? when(invitation.rsvpDeadline) : null,
-            }}
+            view={buildInvitationView({
+              mode: "preview",
+              templateId: invitation.templateId,
+              content: invitation.content,
+              event: { ...order.eventDetails, clientName: me.name },
+              rsvpDeadline: invitation.rsvpDeadline,
+              photoUrl: (pid) => `/klien/foto/${pid}`,
+              musicFile: clientMusic(invitation.content.musicId),
+              guest: { name: "Bapak/Ibu Contoh Tamu", code: "", maxCompanions: 1 },
+              qr: { svg: await guestQrSvg("contohdemo23"), pngUrl: null, demo: true },
+            })}
           />
           <div className="flex flex-col gap-4 lg:sticky lg:top-24">
             <Card>

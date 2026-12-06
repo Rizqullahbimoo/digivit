@@ -142,7 +142,7 @@ export async function getClientGuests(clientId: string, orderId: string) {
       ...base,
       mode: "draft" as const,
       timezone: order.eventDetails.timezone,
-      rows: order.draftGuests.map((g, i) => ({ key: String(i), name: g.name, phone: g.phone, email: null as string | null, institution: g.institution, category: g.category, invite: null as string | null, rsvp: null as string | null, checkedInAt: null as string | null })),
+      rows: order.draftGuests.map((g, i) => ({ key: String(i), name: g.name, phone: g.phone, email: null as string | null, institution: g.institution, category: g.category, invite: null as string | null, rsvp: null as string | null, rsvpMessage: null as string | null, checkedInAt: null as string | null })),
       stats: null,
     });
   }
@@ -150,6 +150,7 @@ export async function getClientGuests(clientId: string, orderId: string) {
   const guests = d.guests.filter((g) => g.eventId === event.id && g.source === "invited");
   const cats = new Map(d.categories.filter((c) => c.eventId === event.id).map((c) => [c.id, c.name]));
   const rsvp = new Map(d.rsvps.map((r) => [r.guestId, r.status]));
+  const rsvpMsg = new Map(d.rsvps.map((r) => [r.guestId, r.message]));
   const valid = new Map(d.checkins.filter((c) => c.eventId === event.id && c.status === "valid").map((c) => [c.guestId, c.checkedInAt]));
   const latest = latestDeliveryByGuest(event.id);
   const delivery = new Map([...latest].map(([gid, r]) => [gid, r.status as string]));
@@ -158,7 +159,7 @@ export async function getClientGuests(clientId: string, orderId: string) {
     mode: "event" as const,
     timezone: event.timezone,
     rows: guests
-      .map((g) => ({ key: g.id, name: g.name, phone: g.phone, email: g.email, institution: g.institution, category: g.categoryId ? cats.get(g.categoryId) ?? null : null, invite: delivery.get(g.id) ?? null, rsvp: rsvp.get(g.id) ?? "pending", checkedInAt: valid.get(g.id) ?? null }))
+      .map((g) => ({ key: g.id, name: g.name, phone: g.phone, email: g.email, institution: g.institution, category: g.categoryId ? cats.get(g.categoryId) ?? null : null, invite: delivery.get(g.id) ?? null, rsvp: rsvp.get(g.id) ?? "pending", rsvpMessage: rsvpMsg.get(g.id) ?? null, checkedInAt: valid.get(g.id) ?? null }))
       .sort((a, z) => a.name.localeCompare(z.name, "id")),
     stats: { ...statsFor(event.id), delivery: deliverySummary(event.id)! },
   });

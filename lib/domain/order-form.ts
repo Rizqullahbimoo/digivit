@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isCultureId } from "@/templates/undangan/adat-nusantara/cultures";
 import type { EventTimezone } from "@/lib/format";
 import { fromLocalInput } from "./dates";
 import { normalizePhone } from "./phone";
@@ -56,7 +57,23 @@ export const eventSchema = z.object({
 });
 
 export const packageStepSchema = z.object({ packageId: z.string().min(1, "Pilih paket.") });
-export const templateStepSchema = z.object({ templateId: z.string().min(1, "Pilih template undangan.") });
+export const MUSIC_NOTE_MAX = 200;
+/** Langkah 4: template + (bila adat) budaya + musik latar sesuai permintaan klien. */
+export function validateTemplateStep(data: Pick<OrderFormDraftData, "templateId" | "cultureId" | "music">): Record<string, string> {
+  const e: Record<string, string> = {};
+  if (!data.templateId) e.templateId = "Pilih template undangan.";
+  if (data.templateId === "adat-nusantara" && !isCultureId(data.cultureId)) e.cultureId = "Pilih budaya untuk template Adat/Nusantara.";
+  if (data.music.wanted === null) e["music.wanted"] = "Pilih apakah undangan memakai musik latar.";
+  if (data.music.note.trim().length > MUSIC_NOTE_MAX) e["music.note"] = `Maksimal ${MUSIC_NOTE_MAX} karakter.`;
+  return e;
+}
+/** Bagian pesanan dari langkah template (dipakai saat kirim & perbaikan). */
+export function templateChoice(data: Pick<OrderFormDraftData, "templateId" | "cultureId" | "music">) {
+  return {
+    requestedCultureId: data.templateId === "adat-nusantara" && isCultureId(data.cultureId) ? data.cultureId : null,
+    musicRequest: data.music.wanted === null ? null : { wanted: data.music.wanted, note: data.music.wanted ? data.music.note.trim() : "" },
+  };
+}
 
 export const draftGuestSchema = z.object({
   name: z.string().trim().min(1, "Nama wajib diisi.").max(120),
@@ -88,7 +105,7 @@ export function validateStep(step: number, data: OrderFormDraftData): Record<str
     }
   }
   if (step === 2) collect("", packageStepSchema.safeParse({ packageId: data.packageId }));
-  if (step === 3) collect("", templateStepSchema.safeParse({ templateId: data.templateId }));
+  if (step === 3) Object.assign(errors, validateTemplateStep(data));
   if (step === 4) {
     collect("", guestsStepSchema.safeParse({ guests: data.guests }));
     const bad = data.guests.findIndex((g) => g.phone && !normalizePhone(g.phone));
@@ -110,6 +127,8 @@ export function emptyOrderForm(booker: OrderFormDraftData["booker"]): OrderFormD
     packageId: "",
     templateId: "",
     photoIds: [],
+    cultureId: "",
+    music: { wanted: null, note: "" },
     guests: [],
   };
 }
@@ -182,5 +201,8 @@ export const draftDataSchema = z.object({
   packageId: s(80),
   templateId: s(60),
   photoIds: z.array(s(80)).max(MAX_ORDER_PHOTOS),
+  // Draf lama tanpa bidang ini tetap terbaca.
+  cultureId: s(20).default(""),
+  music: z.object({ wanted: z.boolean().nullable(), note: s(MUSIC_NOTE_MAX + 50) }).default({ wanted: null, note: "" }),
   guests: z.array(z.object({ name: s(120), phone: s(30).nullable(), institution: s(120).nullable(), category: s(60).nullable() })).max(MAX_DRAFT_GUESTS),
 });

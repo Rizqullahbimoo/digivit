@@ -77,7 +77,20 @@ export function GuestManager(props: GuestManagerProps) {
       sortValue: (g) => g.category?.name ?? "",
       cell: (g) => (g.category ? <Badge tone={CATEGORY_TONE[g.category.color]}>{g.category.name}</Badge> : g.source === "walkin" ? <Badge tone="info">Walk-in</Badge> : <span className="text-fg-muted">—</span>),
     },
-    { id: "rsvp", header: "RSVP", sortValue: (g) => g.rsvpStatus, cell: (g) => (g.source === "walkin" ? <span className="text-fg-muted">—</span> : <RsvpStatusBadge status={g.rsvpStatus} />) },
+    {
+      id: "rsvp",
+      header: "RSVP",
+      sortValue: (g) => g.rsvpStatus,
+      cell: (g) =>
+        g.source === "walkin" ? (
+          <span className="text-fg-muted">—</span>
+        ) : (
+          <span className="flex max-w-56 flex-col gap-1">
+            <RsvpStatusBadge status={g.rsvpStatus} />
+            <RsvpMessage text={g.rsvpMessage} />
+          </span>
+        ),
+    },
     {
       id: "delivery",
       header: "Undangan",
@@ -223,6 +236,7 @@ export function GuestManager(props: GuestManagerProps) {
                 {g.checkedInAt ? <Badge tone="success">Hadir {formatTime(new Date(g.checkedInAt), timezone)}</Badge> : <Badge>Belum hadir</Badge>}
                 {g.delivery ? <DeliveryStatusBadge status={g.delivery.status} /> : null}
               </span>
+              <RsvpMessage text={g.rsvpMessage} />
             </div>
           )}
           empty={
@@ -321,4 +335,14 @@ function GuestConfirm({ pending, onClose }: { pending: { kind: "regen" | "delete
     );
   }
   return null;
+}
+
+/** Pesan tamu dari RSVP (hanya penyelenggara yang melihat). */
+function RsvpMessage({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <span className="line-clamp-3 text-caption italic text-fg-body" title={text}>
+      <span className="sr-only">Pesan tamu: </span>&ldquo;{text}&rdquo;
+    </span>
+  );
 }

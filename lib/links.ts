@@ -1,17 +1,16 @@
 /**
  * URL publik. Domain produksi belum ditetapkan; atur lewat NEXT_PUBLIC_APP_URL.
- * Halaman /u (usher) dan /w (walk-in) ada sejak Tahap 3; /g dan /c menyusul.
+ * /u (usher) & /w (walk-in) sejak Tahap 3, /c sejak Tahap 4, /g & /i sejak Tahap 5.
  */
 export const APP_URL = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 /** Host Digivit untuk validasi link di teks undangan (F-WAQ-63). */
 export const APP_HOST = new URL(APP_URL).hostname;
 
-/** Link pribadi tamu: halaman QR (PRD T1). */
+/** Link undangan umum tanpa nama tamu, RSVP, maupun QR. */
+export const publicInvitationLink = (slug: string) => `${APP_URL}/i/${slug}`;
+/** Link pribadi tamu: undangan lengkap bernama + RSVP + QR; halaman QR sederhana bila belum terbit. */
 export const guestLink = (code: string) => `${APP_URL}/g/${code}`;
-/**
- * {link_undangan} di pesan WhatsApp. Sementara sama dengan link QR (/g/[kode]); halaman undangan
- * bertemplate /i/[slug]?to=[kode] beserta pencatatan pembukaan dibangun di Tahap 5.
- */
+/** {link_undangan} di pesan WhatsApp = link pribadi /g/[kode] (keputusan founder Tahap 5). */
 export const invitationLink = (code: string) => guestLink(code);
 /** Link akses usher (PRD U1), dipasangkan dengan PIN. */
 export const usherLink = (token: string) => `${APP_URL}/u/${token}`;

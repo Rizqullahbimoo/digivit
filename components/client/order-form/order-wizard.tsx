@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, Check, CloudCheck, Send } from "lucide-react";
+import { getCulture } from "@/templates/undangan/adat-nusantara/cultures";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -247,7 +248,18 @@ export function OrderWizard(props: Props) {
             />
           ) : null}
           {step === 2 ? <PackageStep packages={props.packages} value={data.packageId} onChange={update("packageId")} error={errors.packageId} locked={revise} /> : null}
-          {step === 3 ? <TemplateStep value={data.templateId} onChange={(v) => update("templateId")(v as TemplateId)} error={errors.templateId} /> : null}
+          {step === 3 ? (
+            <TemplateStep
+              value={data.templateId}
+              onChange={(v) => update("templateId")(v as TemplateId)}
+              error={errors.templateId}
+              cultureId={data.cultureId}
+              onCulture={update("cultureId")}
+              music={data.music}
+              onMusic={update("music")}
+              errors={errors}
+            />
+          ) : null}
           {step === 4 ? <GuestsStep guests={data.guests} set={update("guests")} error={errors.guests} maxInvites={pkg?.maxInvites ?? null} editable={!revise || (props as { guestsEditable: boolean }).guestsEditable} /> : null}
           {step === 5 ? <Summary data={data} pkg={pkg} onEdit={goto} revise={revise} terms={terms} setTerms={setTerms} waClause={waClause} setWaClause={setWaClause} /> : null}
 
@@ -305,7 +317,11 @@ function Summary({ data, pkg, onEdit, revise, terms, setTerms, waClause, setWaCl
           <p className="text-fg-muted">Kuota {pkg?.maxInvites ?? "—"} undangan</p>
         </SummarySection>
         <SummarySection revise={revise} onEdit={onEdit} title="Template & tamu" step={3}>
-          <p className="font-semibold">{tpl?.name ?? "—"}</p>
+          <p className="font-semibold">
+            {tpl?.name ?? "—"}
+            {data.templateId === "adat-nusantara" && data.cultureId ? ` · ${getCulture(data.cultureId).name}` : ""}
+          </p>
+          <p className="text-fg-muted">{data.music.wanted ? `Pakai musik${data.music.note.trim() ? `: ${data.music.note.trim()}` : ""}` : data.music.wanted === false ? "Tanpa musik" : "Musik belum dipilih"}</p>
           <p className="text-fg-muted">{data.guests.length} tamu</p>
         </SummarySection>
       </div>

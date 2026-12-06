@@ -90,9 +90,9 @@
   --shadow-floating: 0 8px 24px rgba(15, 23, 42, 0.08);
   --shadow-modal: 0 20px 60px rgba(15, 23, 42, 0.16);
   /* Tombol timbul (permintaan founder 2026-12-04): tepi bawah tebal + kilau atas + bayangan lembut navy */
-  --shadow-button: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -3px 0 rgba(15, 23, 42, 0.22), 0 2px 4px rgba(15, 23, 42, 0.14), 0 6px 14px rgba(15, 23, 42, 0.12);
-  --shadow-button-hover: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -3px 0 rgba(15, 23, 42, 0.22), 0 4px 8px rgba(15, 23, 42, 0.16), 0 10px 22px rgba(15, 23, 42, 0.14);
-  --shadow-button-pressed: inset 0 2px 4px rgba(15, 23, 42, 0.24);
+  --shadow-button: inset 0 -1px 0 rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --shadow-button-hover: inset 0 -1px 0 rgba(15, 23, 42, 0.12), 0 2px 4px rgba(15, 23, 42, 0.12), 0 4px 10px rgba(15, 23, 42, 0.08);
+  --shadow-button-pressed: inset 0 1px 2px rgba(15, 23, 42, 0.16);
 
   /* ---------- Motion (bagian 12) ---------- */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -304,13 +304,80 @@
   }
   &:active:not(:disabled, [aria-disabled="true"]) {
     box-shadow: var(--shadow-button-pressed);
-    transform: translateY(2px);
+    transform: translateY(1px);
   }
   &:disabled,
   &[aria-disabled="true"] {
     box-shadow: none;
     transform: none;
   }
+}
+
+/*
+ * Undangan tamu (Tahap 5, prompt desain 9 & 12). Warna dari CSS variable palet template
+ * (--inv-*), di-set oleh templates/undangan/_shared/view.ts. Animasi pembuka ≤ 500ms.
+ */
+@layer base {
+  /* Judul undangan mewarisi warna bagiannya (mis. teks terang di atas warna utama). */
+  .inv-root :where(h1, h2, h3, h4, h5, h6) {
+    color: inherit;
+  }
+}
+.inv-root :focus-visible {
+  outline-color: currentColor;
+}
+.inv-js [data-reveal] {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 500ms ease-out,
+    transform 500ms ease-out;
+}
+.inv-js [data-reveal][data-shown] {
+  opacity: 1;
+  transform: none;
+}
+@keyframes inv-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes inv-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes inv-draw {
+  from {
+    stroke-dashoffset: var(--inv-dash, 400);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.inv-open-1 {
+  animation: inv-fade-up 500ms ease-out both;
+}
+.inv-open-2 {
+  animation: inv-fade-up 500ms ease-out 120ms both;
+}
+.inv-open-3 {
+  animation: inv-fade-up 500ms ease-out 240ms both;
+}
+.inv-open-fade {
+  animation: inv-fade 500ms ease-out both;
+}
+.inv-draw {
+  stroke-dasharray: var(--inv-dash, 400);
+  animation: inv-draw 500ms ease-out both;
 }
 
 /* Hormati prefers-reduced-motion (bagian 12) */
@@ -322,5 +389,9 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  .inv-js [data-reveal] {
+    opacity: 1;
+    transform: none;
   }
 }

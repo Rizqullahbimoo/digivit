@@ -78,6 +78,8 @@ export type Rsvp = {
   status: RsvpStatus;
   companions: number;
   respondedAt: ISODate | null;
+  /** Pesan opsional untuk penyelenggara (maks. 300). Hanya dilihat klien & admin, tidak publik. */
+  message: string | null;
 };
 
 export type Checkin = {
@@ -152,6 +154,8 @@ export type InvitationTemplate = {
 export type TemplatePalette = {
   id: string;
   name: string;
+  /** Khusus Adat/Nusantara: palet milik budaya tertentu (lihat templates/undangan/adat-nusantara/cultures.ts). */
+  culture?: string;
   primary: string;
   onPrimary: string;
   accent: string;
@@ -165,13 +169,30 @@ export type InvitationContent = {
   hosts: string; // nama pasangan / penyelenggara
   greeting: string;
   paletteId: string;
+  /** Jadwal: akad/resepsi untuk wedding, agenda untuk corporate (prompt desain 9.1). */
   sessions: { id: string; name: string; startsAt: ISODate; place: string }[];
   extraInfo: string;
+  /** Mempelai (wedding, opsional): nama lengkap + keterangan (mis. "Putri dari Bpk. ... & Ibu ..."). */
+  couple: { name: string; detail: string }[];
+  /** Foto dari unggahan klien di form pemesanan (OrderPhoto.id). */
+  coverPhotoId: string | null;
+  galleryPhotoIds: string[];
+  /** Logo penyelenggara (template corporate). */
+  logoPhotoId: string | null;
+  /**
+   * Musik latar: id file yang diunggah admin untuk acara ini (InvitationMusicFile), atau lagu
+   * DEMO bawaan (config/music.ts). null = tanpa musik (sesuai permintaan klien). Diputar otomatis saat tamu membuka undangan.
+   */
+  musicId: string | null;
+  /** Khusus Adat/Nusantara: tema budaya (jawa, sunda, minang, aceh, lampung, batak). Motif tidak dicampur. */
+  cultureId: string | null;
 };
 
 export type Invitation = {
   id: string;
   eventId: string;
+  /** Slug link umum /i/[slug] (tanpa nama/QR tamu). Diakhiri potongan acak agar tidak mudah ditebak. */
+  slug: string;
   templateId: TemplateId;
   content: InvitationContent;
   rsvpDeadline: ISODate | null;
@@ -221,6 +242,27 @@ export type PasswordReset = {
 export type OrderSession = { name: string; startsAt: ISODate; place: string };
 
 /** Foto untuk undangan yang diunggah klien saat memesan (PRD US-K04). DEMO: di memori. */
+export type MusicRequest = {
+  wanted: boolean;
+  /** Judul/permintaan lagu dari klien (opsional, maks. 200). */
+  note: string;
+};
+
+/**
+ * File musik latar yang diunggah admin untuk satu acara (padanan bucket privat). Diputar tamu
+ * hanya bila dipakai undangan yang terbit. Admin memastikan izin/lisensi lagu.
+ */
+export type InvitationMusicFile = {
+  id: string;
+  eventId: string;
+  title: string;
+  mime: string;
+  size: number;
+  dataBase64: string;
+  uploadedBy: string;
+  createdAt: ISODate;
+};
+
 export type OrderPhoto = {
   id: string;
   clientId: string;
@@ -261,6 +303,10 @@ export type OrderFormDraftData = {
   packageId: string;
   templateId: TemplateId | "";
   photoIds: string[];
+  /** Budaya untuk template Adat/Nusantara ("" bila template lain). */
+  cultureId: string;
+  /** Musik latar: wanted null = belum memilih. */
+  music: { wanted: boolean | null; note: string };
   guests: DraftGuest[];
 };
 
@@ -295,6 +341,10 @@ export type Order = {
   dpAmount: number;
   eventDetails: OrderEventDetails;
   requestedTemplateId: TemplateId | null;
+  /** Budaya pilihan klien bila template Adat/Nusantara; null = bukan adat / belum memilih. */
+  requestedCultureId: string | null;
+  /** Permintaan musik latar dari form pemesanan; null = pesanan lama (belum ditanyakan). */
+  musicRequest: MusicRequest | null;
   draftGuests: DraftGuest[];
   status: OrderStatus;
   paymentStatus: PaymentStatus;

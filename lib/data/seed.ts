@@ -6,7 +6,9 @@
 import { DEMO_CLIENT_PASSWORD, DEMO_USHER_TOKEN, DEMO_WALKIN_TOKEN } from "@/config/demo";
 import { hashPassword } from "@/lib/domain/password";
 import { DEMO_PACKAGES } from "@/config/demo";
-import { generateAccessToken, generateGuestCode, hashPin } from "@/lib/domain/codes";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { generateAccessToken, generateGuestCode, generateInvitationSlug, hashPin } from "@/lib/domain/codes";
 import { endOfLocalDay } from "@/lib/domain/dates";
 import { computeDp, settlementDueDates } from "@/lib/domain/payments";
 import { DEFAULT_REMINDER_BODY, DEMO_MESSAGE_TEMPLATES } from "@/config/whatsapp";
@@ -26,6 +28,21 @@ import type { DeliveryStatus, OrderStatus, PaymentStatus } from "@/lib/status";
 import type { MockDb } from "./mock-db";
 
 const H = 3600_000;
+
+/** Foto DEMO dari public/demo/foto (dibuat scripts/generate-demo-photos.mjs). Dibaca sekali. */
+const demoPhotoCache = new Map<string, string>();
+function demoPhoto(file: string) {
+  let b = demoPhotoCache.get(file);
+  if (!b) {
+    try {
+      b = readFileSync(path.join(process.cwd(), "public", "demo", "foto", `${file}.webp`)).toString("base64");
+    } catch {
+      b = "";
+    }
+    demoPhotoCache.set(file, b);
+  }
+  return b;
+}
 const D = 24 * H;
 
 /** PRNG deterministik agar data demo stabil antar restart. */
@@ -36,6 +53,8 @@ function rng(seed: number) {
     return s / 4294967296;
   };
 }
+
+const DEMO_RSVP_MESSAGES = ["Selamat! Semoga acaranya lancar. (DEMO)", "Insya Allah hadir bersama keluarga. (DEMO)", "Terima kasih undangannya, sampai jumpa! (DEMO)", "Mohon maaf datang agak terlambat. (DEMO)"];
 
 const FIRST = ["Ahmad", "Siti", "Budi", "Dewi", "Rizky", "Putri", "Agus", "Rina", "Hendra", "Maya", "Fajar", "Lestari", "Yoga", "Nadia", "Teguh", "Ayu", "Irfan", "Wulan", "Bayu", "Citra", "Dimas", "Intan", "Galih", "Sari", "Reza", "Fitri", "Arif", "Nurul", "Eko", "Melati"];
 const LAST = ["Santoso", "Wijaya", "Pratama", "Lestari", "Hidayat", "Saputra", "Kurniawan", "Nugroho", "Rahmawati", "Setiawan", "Permata", "Hakim", "Susanto", "Utami", "Gunawan", "Siregar", "Nasution", "Halim", "Purnama", "Wibowo"];
@@ -164,6 +183,7 @@ export function buildSeed(now: Date): MockDb {
     processedNotifications: [],
     orderDrafts: [],
     orderPhotos: [],
+    invitationMusic: [],
     passwordResets: [],
     events: [],
     categories: [],
@@ -249,6 +269,8 @@ export function buildSeed(now: Date): MockDb {
         notes: "",
       },
       requestedTemplateId: s.template,
+      requestedCultureId: s.template === "adat-nusantara" ? "jawa" : null,
+      musicRequest: s.type === "wedding" ? { wanted: true, note: "Instrumental lembut (DEMO)" } : { wanted: false, note: "" },
       draftGuests,
       status: s.status,
       paymentStatus: s.payment,
@@ -551,6 +573,7 @@ export function buildSeed(now: Date): MockDb {
           status: r < 0.62 ? "attending" : r < 0.75 ? "not_attending" : "pending",
           companions: r < 0.62 ? Math.min(guest.maxCompanions, Math.round(rand())) : 0,
           respondedAt: r < 0.75 ? iso(startMs - (2 + Math.floor(rand() * 6)) * D) : null,
+          message: r < 0.62 && rand() < 0.25 ? DEMO_RSVP_MESSAGES[Math.floor(rand() * DEMO_RSVP_MESSAGES.length)] : null,
         });
         let st: DeliveryStatus = "sent";
         if (!guest.phone) st = "needs_fix";
@@ -585,7 +608,7 @@ export function buildSeed(now: Date): MockDb {
           updatedAt: at,
         });
       } else {
-        db.rsvps.push({ guestId: guest.id, status: "pending", companions: 0, respondedAt: null });
+        db.rsvps.push({ guestId: guest.id, status: "pending", companions: 0, respondedAt: null, message: null });
       }
 
       // Check-in untuk acara yang sedang/sudah berlangsung
@@ -668,23 +691,52 @@ export function buildSeed(now: Date): MockDb {
 
   function seedInvitation(ev: DigivitEvent, s: OrderSeed) {
     const published = ["awaiting_client_approval", "ready_to_send", "sent", "ongoing", "results_held", "completed"].includes(s.status);
+    const wedding = s.type === "wedding";
+    const corporate = s.template === "formal-corporate";
+    // DEMO: foto abstrak berlabel "FOTO DEMO" seolah diunggah klien di form pemesanan.
+    const order = db.orders.find((o) => o.id === ev.orderId);
+    const photo = (file: string) => {
+      const pid = id("oph");
+      db.orderPhotos.push({ id: pid, clientId: order?.clientId ?? "", orderId: order?.id ?? null, draftId: null, mime: "image/webp", dataBase64: demoPhoto(file), createdAt: ev.createdAt });
+      return pid;
+    };
+    const cover = photo(corporate ? "sampul-gedung" : s.template === "floral-rustic" ? "sampul-taman" : "sampul-hangat");
+    const gallery = (corporate ? ["galeri-5", "galeri-2", "galeri-1"] : s.template === "floral-rustic" ? ["galeri-3", "galeri-6", "galeri-1", "galeri-2"] : ["galeri-1", "galeri-2", "galeri-4", "galeri-3"]).map(photo);
+    const names = s.name.replace(/^Pernikahan /, "").replace(" (DEMO)", "").split(" & ");
     const inv: Invitation = {
       id: id("ivt"),
       eventId: ev.id,
+      slug: generateInvitationSlug(s.name),
       templateId: s.template,
       content: {
-        title: s.type === "wedding" ? "The Wedding of" : "Undangan",
+        title: wedding ? "The Wedding of" : "Undangan",
         hosts: s.name.replace(/^Pernikahan /, "").replace(" (DEMO)", ""),
-        greeting:
-          s.type === "wedding"
-            ? "Dengan memohon rahmat Tuhan Yang Maha Esa, kami bermaksud menyelenggarakan pernikahan putra-putri kami."
-            : "Dengan hormat, kami mengundang Bapak/Ibu untuk menghadiri acara berikut.",
+        greeting: wedding
+          ? "Dengan memohon rahmat Tuhan Yang Maha Esa, kami bermaksud menyelenggarakan pernikahan putra-putri kami."
+          : "Dengan hormat, kami mengundang Bapak/Ibu untuk menghadiri acara berikut.",
         paletteId: "bawaan",
-        sessions: [
-          { id: "s1", name: s.type === "wedding" ? "Akad" : "Registrasi", startsAt: ev.startsAt, place: ev.venueName },
-          { id: "s2", name: s.type === "wedding" ? "Resepsi" : "Acara Utama", startsAt: iso(Date.parse(ev.startsAt) + 2 * H), place: ev.venueName },
-        ],
-        extraInfo: s.type === "wedding" ? "Dress code: batik atau formal." : "Mohon hadir 30 menit sebelum acara dimulai.",
+        sessions: wedding
+          ? [
+              { id: "s1", name: "Akad", startsAt: ev.startsAt, place: ev.venueName },
+              { id: "s2", name: "Resepsi", startsAt: iso(Date.parse(ev.startsAt) + 2 * H), place: ev.venueName },
+            ]
+          : [
+              { id: "s1", name: "Registrasi", startsAt: ev.startsAt, place: ev.venueName },
+              { id: "s2", name: "Pembukaan & sambutan", startsAt: iso(Date.parse(ev.startsAt) + 0.5 * H), place: ev.venueName },
+              { id: "s3", name: "Acara utama", startsAt: iso(Date.parse(ev.startsAt) + 1.5 * H), place: ev.venueName },
+            ],
+        extraInfo: wedding ? "Dress code: batik atau formal." : "Mohon hadir 30 menit sebelum acara dimulai.",
+        couple: wedding && names.length === 2
+          ? [
+              { name: `${names[0]} Pratiwi`, detail: "Putri dari Bpk. Sutrisno & Ibu Wahyuni (DEMO)" },
+              { name: `${names[1]} Saputra`, detail: "Putra dari Bpk. Hartono & Ibu Ratna (DEMO)" },
+            ]
+          : [],
+        coverPhotoId: cover,
+        galleryPhotoIds: gallery,
+        logoPhotoId: null,
+        musicId: wedding ? "demo-lembut" : null,
+        cultureId: s.template === "adat-nusantara" ? "jawa" : null,
       },
       rsvpDeadline: iso(Date.parse(ev.startsAt) - 3 * D),
       status: published ? "published" : "draft",

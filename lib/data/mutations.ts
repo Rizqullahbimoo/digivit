@@ -1,5 +1,9 @@
 import "server-only";
-import { generateAccessToken, generateGuestCode, generatePin, hashPin } from "@/lib/domain/codes";
+import { DEFAULT_CULTURE, isCultureId } from "@/templates/undangan/adat-nusantara/cultures";
+import { generateAccessToken, generateGuestCode, generateInvitationSlug, generatePin, hashPin } from "@/lib/domain/codes";
+import { EMPTY_CONTENT_EXTRAS, GALLERY_MAX, invalidPhotoRefs } from "@/lib/domain/invitation";
+import { getTemplate, resolvePalette } from "@/lib/domain/templates";
+import { MUSIC_TRACKS } from "@/config/music";
 import { endOfLocalDay } from "@/lib/domain/dates";
 import type { ValidatedRow } from "@/lib/domain/guests";
 import { ACTION_TARGET, broadcastEligibility, dpResolutionOnStop, formatOrderNumber, guardAdminAction, guardDpReview, type AdminOrderAction, type StoppedBy } from "@/lib/domain/orders";
@@ -172,6 +176,8 @@ export function createOrderByAdmin(input: AdminOrderInput, adminName: string): R
     dpAmount: computeDp(pkg.price),
     eventDetails: input.eventDetails,
     requestedTemplateId: input.requestedTemplateId,
+    requestedCultureId: null,
+    musicRequest: null,
     draftGuests: [],
     status: "draft",
     paymentStatus: "unpaid",
@@ -260,17 +266,29 @@ function createEventFromOrder(order: Order) {
     insertGuest(ev.id, { name: g.name, institution: g.institution, phone: normalizePhone(g.phone), email: null, categoryId: catId, maxCompanions: ev.settings.defaultCompanions, notes: g.phone && !normalizePhone(g.phone) ? `Nomor asli tidak valid: ${g.phone}` : null });
   }
 
+  // F-INV-07: isi undangan otomatis dari form pemesanan (nama, jadwal, lokasi, foto).
+  const photos = d.orderPhotos.filter((p) => p.orderId === order.id).map((p) => p.id);
+  const wedding = order.eventDetails.type === "wedding";
+  const adatCulture = order.requestedTemplateId === "adat-nusantara" ? (isCultureId(order.requestedCultureId) ? order.requestedCultureId : DEFAULT_CULTURE) : null;
+  const extra = (order.eventDetails.sessions ?? []).map((x, i) => ({ id: `s${i + 2}`, name: x.name, startsAt: x.startsAt, place: x.place || order.eventDetails.venueName }));
   d.invitations.push({
     id: newId("ivt"),
     eventId: ev.id,
+    slug: generateInvitationSlug(order.eventDetails.name),
     templateId: order.requestedTemplateId ?? "elegant-classic",
     content: {
-      title: order.eventDetails.type === "wedding" ? "The Wedding of" : "Undangan",
+      title: wedding ? "The Wedding of" : "Undangan",
       hosts: order.eventDetails.name,
       greeting: "",
-      paletteId: "bawaan",
-      sessions: [{ id: "s1", name: "Acara", startsAt: order.eventDetails.startsAt, place: order.eventDetails.venueName }],
-      extraInfo: "",
+      paletteId: resolvePalette(getTemplate(order.requestedTemplateId ?? "elegant-classic"), "", adatCulture).id,
+      sessions: [{ id: "s1", name: wedding ? "Akad" : "Acara", startsAt: order.eventDetails.startsAt, place: order.eventDetails.venueName }, ...extra],
+      extraInfo: order.eventDetails.notes ?? "",
+      ...EMPTY_CONTENT_EXTRAS,
+      coverPhotoId: photos[0] ?? null,
+      galleryPhotoIds: photos.slice(1, 1 + GALLERY_MAX),
+      cultureId: adatCulture,
+      // Musik diisi admin setelah mengunggah file (bila klien meminta musik).
+      musicId: null,
     },
     rsvpDeadline: null,
     status: "draft",
@@ -431,7 +449,7 @@ export function insertGuest(eventId: string, g: GuestInput, source: Guest["sourc
   while (d.guests.some((x) => x.code === code)) code = generateGuestCode();
   const guest: Guest = { id: newId("gst"), eventId, code, source, consentAt: null, photoId: null, createdAt: now(), updatedAt: now(), ...g };
   d.guests.push(guest);
-  d.rsvps.push({ guestId: guest.id, status: "pending", companions: 0, respondedAt: null });
+  d.rsvps.push({ guestId: guest.id, status: "pending", companions: 0, respondedAt: null, message: null });
   syncGuestToQueue(guest.id, "insert"); // F-WAQ-20: tamu susulan masuk Antrian Kirim
   return guest;
 }
@@ -581,9 +599,21 @@ export function updateClientAccess(id: string, patch: { canDownload?: boolean; h
 
 export function saveInvitation(eventId: string, templateId: TemplateId, content: InvitationContent, rsvpDeadline: string | null, adminName: string): Result {
   const d = db();
+  const event = d.events.find((e) => e.id === eventId);
+  if (!event) return { ok: false, reason: "Acara tidak ditemukan." };
+  // Foto undangan hanya dari unggahan pesanan acara ini (bukan id foto pesanan lain).
+  const allowed = new Set(d.orderPhotos.filter((p) => event.orderId && p.orderId === event.orderId).map((p) => p.id));
+  if (invalidPhotoRefs(content, allowed).length) return { ok: false, reason: "Foto tidak ditemukan pada pesanan ini." };
+  // Musik: file unggahan untuk acara ini, atau lagu DEMO bawaan.
+  if (content.musicId && !MUSIC_TRACKS.some((t) => t.id === content.musicId) && !d.invitationMusic.some((f) => f.id === content.musicId && f.eventId === eventId))
+    return { ok: false, reason: "Musik tidak tersedia." };
+  const tpl = getTemplate(templateId);
+  const cultureId = templateId === "adat-nusantara" ? (isCultureId(content.cultureId) ? content.cultureId : DEFAULT_CULTURE) : null;
+  content = { ...content, cultureId, paletteId: resolvePalette(tpl, content.paletteId, cultureId).id };
   let inv = d.invitations.find((i) => i.eventId === eventId);
   if (!inv) {
-    inv = { id: newId("ivt"), eventId, templateId, content, rsvpDeadline, status: "draft", publishedAt: null, updatedAt: now() };
+    const ev = d.events.find((e) => e.id === eventId);
+    inv = { id: newId("ivt"), eventId, slug: generateInvitationSlug(ev?.name ?? "undangan"), templateId, content, rsvpDeadline, status: "draft", publishedAt: null, updatedAt: now() };
     d.invitations.push(inv);
   } else {
     Object.assign(inv, { templateId, content, rsvpDeadline, updatedAt: now() });

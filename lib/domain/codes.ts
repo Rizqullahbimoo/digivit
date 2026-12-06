@@ -19,6 +19,26 @@ export function generateAccessToken() {
   return longToken();
 }
 
+const slugSuffix = customAlphabet(SAFE_ALPHABET, 6);
+
+/**
+ * Slug link umum undangan /i/[slug]: nama acara yang dibaca manusia + potongan acak,
+ * mis. "anisa-bima-7k3mq9". Link umum tidak memuat nama/QR tamu.
+ */
+export function generateInvitationSlug(eventName: string) {
+  const base = eventName
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\(demo\)/g, "")
+    .replace(/^(pernikahan|the wedding of)\s+/, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/g, "");
+  return `${base || "undangan"}-${slugSuffix()}`;
+}
+
 /** PIN usher numerik 6 digit (PRD US-A08: 4–6 digit). */
 export function generatePin(length = 6) {
   return Array.from({ length }, () => randomInt(0, 10)).join("");

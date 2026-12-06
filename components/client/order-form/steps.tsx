@@ -15,6 +15,8 @@ import { EVENT_TYPE_LABEL } from "@/lib/domain/labels";
 import { MAX_ORDER_PHOTOS, quotaWarning } from "@/lib/domain/order-form";
 import { formatPhone, normalizePhone } from "@/lib/domain/phone";
 import { TEMPLATE_CATEGORY_LABEL, TEMPLATES } from "@/lib/domain/templates";
+import { MUSIC_NOTE_MAX } from "@/lib/domain/order-form";
+import { ADAT_CULTURES } from "@/templates/undangan/adat-nusantara/cultures";
 import type { OrderFormDraftData, Package } from "@/lib/domain/types";
 import { formatRupiah } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -243,8 +245,27 @@ export function PackageStep({ packages, value, onChange, error, locked }: { pack
 
 /* ------------------------------ 4. Template ------------------------------ */
 
-export function TemplateStep({ value, onChange, error }: { value: string; onChange: (id: string) => void; error?: string }) {
+export function TemplateStep({
+  value,
+  onChange,
+  error,
+  cultureId,
+  onCulture,
+  music,
+  onMusic,
+  errors,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+  error?: string;
+  cultureId: string;
+  onCulture: (id: string) => void;
+  music: Data["music"];
+  onMusic: (m: Data["music"]) => void;
+  errors: Errors;
+}) {
   return (
+    <div className="flex flex-col gap-8">
     <fieldset className="flex flex-col gap-3">
       <legend className="sr-only">Pilih template undangan</legend>
       <p className="text-caption text-fg-muted">Template bersifat tetap. Anda mengisi teks dan memilih warna yang disediakan template; tim Digivit menyusunnya.</p>
@@ -268,6 +289,10 @@ export function TemplateStep({ value, onChange, error }: { value: string; onChan
                   <Badge tone="neutral">{TEMPLATE_CATEGORY_LABEL[t.category]}</Badge>
                 </div>
                 <p className="text-caption text-fg-muted">{t.description}</p>
+                <a href={`/contoh/${t.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 self-start text-body-sm font-semibold text-navy-700 underline underline-offset-2">
+                  Lihat contoh lengkap
+                  <span className="sr-only"> template {t.name} (tab baru)</span>
+                </a>
                 <span className={cn("mt-auto flex min-h-11 items-center justify-center rounded-button text-body-sm font-semibold", checked ? "bg-navy-900 text-white" : "border border-border-strong text-navy-900")}>
                   {checked ? "Template dipilih" : "Pilih Template"}
                 </span>
@@ -277,6 +302,50 @@ export function TemplateStep({ value, onChange, error }: { value: string; onChan
         })}
       </div>
     </fieldset>
+    {value === "adat-nusantara" ? (
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-1 text-body font-semibold text-fg">Budaya untuk template Adat/Nusantara</legend>
+        <p className="text-caption text-fg-muted">Setiap budaya punya motif dan warna sendiri; motif tidak dicampur.</p>
+        {errors.cultureId ? <p role="alert" className="text-body-sm font-semibold text-danger-fg">{errors.cultureId}</p> : null}
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {ADAT_CULTURES.map((c) => (
+            <label key={c.id} className={cn("flex min-h-11 cursor-pointer flex-col gap-0.5 rounded-card border-2 bg-surface p-3 focus-within:ring-2 focus-within:ring-ring", cultureId === c.id ? "border-navy-900" : "border-border hover:border-border-strong")}>
+              <input type="radio" name="culture" className="sr-only" checked={cultureId === c.id} onChange={() => onCulture(c.id)} />
+              <span className="font-semibold text-fg">{c.name}</span>
+              <span className="text-caption text-fg-muted">{c.motifs}</span>
+              <a href={`/contoh/adat-nusantara?budaya=${c.id}`} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center self-start text-caption font-semibold text-navy-700 underline underline-offset-2">
+                Lihat contoh<span className="sr-only"> budaya {c.name} (tab baru)</span>
+              </a>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    ) : null}
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-1 text-body font-semibold text-fg">Musik latar undangan</legend>
+      <p className="text-caption text-fg-muted">Bila memakai musik, lagu diputar otomatis saat tamu membuka undangan dan tamu bisa menjedanya. Lagu disiapkan tim Digivit.</p>
+      {errors["music.wanted"] ? <p role="alert" className="text-body-sm font-semibold text-danger-fg">{errors["music.wanted"]}</p> : null}
+      <div className="grid gap-2 sm:grid-cols-2">
+        {(
+          [
+            [false, "Tanpa musik", "Undangan tampil tanpa tombol musik."],
+            [true, "Pakai musik", "Tulis lagu yang diinginkan (opsional)."],
+          ] as const
+        ).map(([v, label, hint]) => (
+          <label key={label} className={cn("flex min-h-11 cursor-pointer flex-col gap-0.5 rounded-card border-2 bg-surface p-3 focus-within:ring-2 focus-within:ring-ring", music.wanted === v ? "border-navy-900" : "border-border hover:border-border-strong")}>
+            <input type="radio" name="music" className="sr-only" checked={music.wanted === v} onChange={() => onMusic({ ...music, wanted: v })} />
+            <span className="font-semibold text-fg">{label}</span>
+            <span className="text-caption text-fg-muted">{hint}</span>
+          </label>
+        ))}
+      </div>
+      {music.wanted ? (
+        <Field label="Lagu yang diinginkan" hint={`Opsional · ${music.note.length}/${MUSIC_NOTE_MAX}`} error={errors["music.note"]} helper="Mis. judul dan penyanyi, atau &ldquo;instrumental piano&rdquo;. Bila lagu berhak cipta, tim kami akan mengonfirmasi.">
+          <Input value={music.note} onChange={(e) => onMusic({ ...music, note: e.target.value })} maxLength={MUSIC_NOTE_MAX} />
+        </Field>
+      ) : null}
+    </fieldset>
+    </div>
   );
 }
 

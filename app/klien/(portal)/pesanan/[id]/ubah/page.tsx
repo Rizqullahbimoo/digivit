@@ -55,6 +55,8 @@ export default async function ReviseOrderPage({ params }: PageProps<"/klien/pesa
           packageId: order.packageId,
           templateId: order.requestedTemplateId ?? "",
           photoIds: [],
+          cultureId: order.requestedCultureId ?? "",
+          music: order.musicRequest ? { wanted: order.musicRequest.wanted, note: order.musicRequest.note } : { wanted: null, note: "" },
           guests: order.draftGuests,
         }}
       />

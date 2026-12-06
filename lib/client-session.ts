@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { getClient } from "@/lib/data/client-portal";
 
 /**
@@ -55,6 +56,8 @@ export function sessionCookieOptions(expires: Date) {
 
 /** Klien yang sedang masuk, atau null. Tidak melempar. */
 export async function getClientSession() {
+  // Sesi bergantung waktu sekarang: tandai per-request sebelum membaca jam (cacheComponents).
+  await connection();
   const s = readValue((await cookies()).get(CLIENT_COOKIE)?.value);
   if (!s) return null;
   const client = getClient(s.clientId);

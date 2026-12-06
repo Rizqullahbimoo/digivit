@@ -1,15 +1,22 @@
 "use client";
 
-import { Eye, EyeOff, ImageOff, Plus, Save, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Copy, Eye, EyeOff, ImageOff, Monitor, Plus, Save, Smartphone, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ADAT_CULTURES, DEFAULT_CULTURE, getCulture } from "@/templates/undangan/adat-nusantara/cultures";
+import { palettesFor } from "@/lib/domain/templates";
+import { InvitationMusicCard, type MusicFileItem } from "./invitation-music";
 import { Badge, InvitationStatusBadge } from "@/components/ui/badge";
-import { InvitationPreview } from "@/components/invitation/invitation-preview";
+import { TemplateFrame } from "@/components/invitation/template-frame";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { notify } from "@/components/ui/toast";
 import { saveInvitation, setInvitationPublished, type InvitationFormValues } from "@/lib/actions/admin";
-import type { InvitationTemplate, TemplateId } from "@/lib/domain/types";
+import { fromLocalInput } from "@/lib/domain/dates";
+import { COUPLE_MAX, GALLERY_MAX, isCorporateLayout } from "@/lib/domain/invitation";
+import type { EventType, InvitationTemplate, MusicRequest, TemplateId } from "@/lib/domain/types";
+import { buildInvitationView } from "@/templates/undangan/_shared/build";
+import { TEMPLATE_FIELDS } from "@/templates/undangan/fields";
 import type { EventTimezone } from "@/lib/format";
 import type { InvitationStatus, OrderStatus } from "@/lib/status";
 import { cn } from "@/lib/utils";
@@ -25,17 +32,13 @@ type V = {
   extraInfo: string;
   rsvpDeadlineLocal: string;
   sessions: Session[];
+  couple: { name: string; detail: string }[];
+  coverPhotoId: string | null;
+  galleryPhotoIds: string[];
+  logoPhotoId: string | null;
+  musicId: string | null;
+  cultureId: string | null;
 };
-
-const TZ = { "Asia/Jakarta": "WIB", "Asia/Makassar": "WITA", "Asia/Jayapura": "WIT" } as const;
-
-/** "2026-12-19T10:00" → "Sabtu, 19 Desember 2026 · 10.00 WIB" tanpa konversi zona (nilai sudah lokal acara). */
-function localLabel(v: string, tz: EventTimezone) {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) return "Waktu belum diisi";
-  const d = new Date(`${v}:00Z`);
-  const date = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
-  return `${date} · ${v.slice(11, 16).replace(":", ".")} ${TZ[tz]}`;
-}
 
 export function InvitationEditor({
   eventId,
@@ -46,6 +49,14 @@ export function InvitationEditor({
   orderStatus,
   sampleGuest,
   venue,
+  event,
+  photoIds,
+  publicLink,
+  demoQrSvg,
+  nowIso,
+  musicFiles,
+  musicRequest,
+  requestedCultureId,
   initial,
 }: {
   eventId: string;
@@ -56,6 +67,17 @@ export function InvitationEditor({
   orderStatus: OrderStatus | null;
   sampleGuest: string;
   venue: { name: string; address: string; mapUrl: string };
+  event: { name: string; clientName: string; type: EventType; startsAt: string };
+  /** Foto unggahan klien di pesanan ini (sumber sampul/galeri/logo). */
+  photoIds: string[];
+  /** Link umum /i/[slug] (tanpa nama tamu); null bila undangan belum pernah disimpan. */
+  publicLink: string | null;
+  demoQrSvg: string;
+  /** Waktu server saat render (hitung mundur awal sama di server & browser). */
+  nowIso: string;
+  musicFiles: MusicFileItem[];
+  musicRequest: MusicRequest | null;
+  requestedCultureId: string | null;
   initial: V;
 }) {
   const [v, setV] = useState<V>(initial);
@@ -64,13 +86,50 @@ export function InvitationEditor({
   const [busy, setBusy] = useState(false);
   const dirty = JSON.stringify(v) !== saved;
   const tpl = templates.find((t) => t.id === v.templateId) ?? templates[0];
-  const palette = tpl.palettes.find((p) => p.id === v.paletteId) ?? tpl.palettes[0];
+  const fields = TEMPLATE_FIELDS[tpl.id];
+  const showCouple = fields.couple && !isCorporateLayout(tpl.id, event.type);
+  const [device, setDevice] = useState<"mobile" | "desktop">("mobile");
+  const view = useMemo(
+    () =>
+      buildInvitationView({
+        mode: "preview",
+        templateId: v.templateId,
+        content: {
+          title: v.title,
+          hosts: v.hosts,
+          greeting: v.greeting,
+          paletteId: v.paletteId,
+          extraInfo: v.extraInfo,
+          sessions: v.sessions.flatMap((s) => {
+            const at = fromLocalInput(s.startsAtLocal, timezone);
+            return at ? [{ id: s.id, name: s.name || "Sesi", startsAt: at, place: s.place }] : [];
+          }),
+          couple: showCouple ? v.couple : [],
+          coverPhotoId: v.coverPhotoId,
+          galleryPhotoIds: v.galleryPhotoIds,
+          logoPhotoId: fields.logo ? v.logoPhotoId : null,
+          musicId: v.musicId,
+          cultureId: v.cultureId,
+        },
+        event: { name: event.name, clientName: event.clientName, type: event.type, timezone, venueName: venue.name, venueAddress: venue.address, mapUrl: venue.mapUrl, startsAt: event.startsAt },
+        rsvpDeadline: v.rsvpDeadlineLocal ? fromLocalInput(v.rsvpDeadlineLocal, timezone) : null,
+        photoUrl: (id) => `/api/admin/foto-pesanan/${id}`,
+        guest: { name: sampleGuest, code: "", maxCompanions: 1 },
+        qr: { svg: demoQrSvg, pngUrl: null, demo: true },
+        now: new Date(nowIso),
+        musicFile: (() => {
+          const f = musicFiles.find((x) => x.id === v.musicId);
+          return f ? { id: f.id, title: f.title, src: `/api/admin/musik/${f.id}` } : null;
+        })(),
+      }),
+    [v, timezone, event, venue, sampleGuest, demoQrSvg, showCouple, fields.logo, nowIso, musicFiles],
+  );
   const set = <K extends keyof V>(k: K, val: V[K]) => setV((s) => ({ ...s, [k]: val }));
   const setSession = (i: number, patch: Partial<Session>) => setV((s) => ({ ...s, sessions: s.sessions.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
 
   async function save() {
     setBusy(true);
-    const payload: InvitationFormValues = { ...v, timezone };
+    const payload: InvitationFormValues = { ...v, couple: showCouple ? v.couple : [], logoPhotoId: fields.logo ? v.logoPhotoId : null, timezone };
     const res = await saveInvitation(eventId, payload);
     setBusy(false);
     if (!res.ok) {
@@ -85,7 +144,7 @@ export function InvitationEditor({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <div className={cn("grid grid-cols-1 gap-6", device === "mobile" && "lg:grid-cols-[minmax(0,1fr)_388px]")}>
       <div className="flex min-w-0 flex-col gap-6">
         <Card>
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
@@ -142,7 +201,12 @@ export function InvitationEditor({
                       v.templateId === t.id ? "border-navy-900 bg-navy-900/[0.03]" : "border-border hover:border-border-strong",
                     )}
                   >
-                    <input type="radio" name="template" className="sr-only" checked={v.templateId === t.id} onChange={() => setV((s) => ({ ...s, templateId: t.id, paletteId: t.palettes[0].id }))} />
+                    <input type="radio" name="template" className="sr-only" checked={v.templateId === t.id} onChange={() =>
+                        setV((s) => {
+                          const cultureId = t.id === "adat-nusantara" ? (s.cultureId ?? requestedCultureId ?? DEFAULT_CULTURE) : null;
+                          return { ...s, templateId: t.id, cultureId, paletteId: palettesFor(t, cultureId)[0].id };
+                        })
+                      } />
                     <span className="flex gap-1" aria-hidden>
                       {[t.palettes[0].primary, t.palettes[0].accent, t.palettes[0].secondary, t.palettes[0].background].map((c, i) => (
                         <span key={i} className="h-5 flex-1 rounded border border-black/10" style={{ background: c }} />
@@ -157,9 +221,24 @@ export function InvitationEditor({
                 ))}
               </div>
             </fieldset>
-            <Field label="Palet warna" helper="Hanya warna yang disediakan template. Varian palet tambahan dibuat bersama template di Tahap 5.">
+            {tpl.id === "adat-nusantara" ? (
+              <Field
+                label="Budaya"
+                helper={`Motif: ${getCulture(v.cultureId).motifs}. Motif antarbudaya tidak dicampur.`}
+                hint={requestedCultureId ? `Pilihan klien: ${getCulture(requestedCultureId).name}` : undefined}
+              >
+                <Select value={v.cultureId ?? DEFAULT_CULTURE} onChange={(e) => setV((s) => ({ ...s, cultureId: e.target.value, paletteId: palettesFor(tpl, e.target.value)[0].id }))}>
+                  {ADAT_CULTURES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : null}
+            <Field label="Palet warna" helper="Hanya pilihan warna yang disediakan template (kontras teks sudah dicek).">
               <Select value={v.paletteId} onChange={(e) => set("paletteId", e.target.value)}>
-                {tpl.palettes.map((p) => (
+                {palettesFor(tpl, v.cultureId).map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
@@ -189,26 +268,82 @@ export function InvitationEditor({
             <Field label="Batas RSVP" hint="Opsional" error={errors.rsvpDeadlineLocal}>
               <Input type="datetime-local" value={v.rsvpDeadlineLocal} onChange={(e) => set("rsvpDeadlineLocal", e.target.value)} />
             </Field>
-            <div className="flex flex-col gap-1.5">
-              <p className="text-body-sm font-semibold text-fg">Foto sampul & galeri</p>
-              <div className="flex min-h-11 items-center gap-2 rounded-input border border-dashed border-border-strong bg-gray-50 px-3 py-2 text-caption text-fg-muted">
-                <ImageOff aria-hidden className="size-4 shrink-0" />
-                Unggah foto tersedia setelah penyimpanan privat (Supabase Storage) tersambung.
-              </div>
-            </div>
           </CardContent>
         </Card>
+
+        {showCouple ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Mempelai</CardTitle>
+              <CardDescription>Opsional. Nama lengkap dan keterangan, mis. &ldquo;Putri dari Bpk. ... &amp; Ibu ...&rdquo;.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              {Array.from({ length: COUPLE_MAX }, (_, i) => {
+                const c = v.couple[i] ?? { name: "", detail: "" };
+                const put = (patch: Partial<typeof c>) =>
+                  setV((s) => {
+                    const next = Array.from({ length: COUPLE_MAX }, (_, j) => s.couple[j] ?? { name: "", detail: "" });
+                    next[i] = { ...next[i], ...patch };
+                    return { ...s, couple: next };
+                  });
+                return (
+                  <fieldset key={i} className="flex flex-col gap-3">
+                    <legend className="mb-2 text-body-sm font-semibold text-fg">Mempelai {i + 1}</legend>
+                    <Field label="Nama lengkap" error={errors[`couple.${i}.name`]}>
+                      <Input value={c.name} onChange={(e) => put({ name: e.target.value })} maxLength={80} />
+                    </Field>
+                    <Field label="Keterangan" hint="Opsional">
+                      <Input value={c.detail} onChange={(e) => put({ detail: e.target.value })} maxLength={160} />
+                    </Field>
+                  </fieldset>
+                );
+              })}
+              {errors.couple ? <p role="alert" className="text-body-sm text-danger-fg md:col-span-2">{errors.couple}</p> : null}
+            </CardContent>
+          </Card>
+        ) : null}
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Foto</CardTitle>
+            <CardDescription>Dari foto yang diunggah klien saat memesan. Foto pertama sampul, sisanya galeri (maks. {GALLERY_MAX}).</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-5">
+            {photoIds.length === 0 ? (
+              <div className="flex min-h-11 items-center gap-2 rounded-input border border-dashed border-border-strong bg-gray-50 px-3 py-2 text-caption text-fg-muted">
+                <ImageOff aria-hidden className="size-4 shrink-0" />
+                Pesanan ini tidak punya foto. Undangan tetap tampil tanpa foto.
+              </div>
+            ) : (
+              <>
+                <PhotoPicker label="Foto sampul" ids={photoIds} selected={v.coverPhotoId ? [v.coverPhotoId] : []} onToggle={(id) => set("coverPhotoId", v.coverPhotoId === id ? null : id)} />
+                <PhotoPicker
+                  label={`Galeri (${v.galleryPhotoIds.length}/${GALLERY_MAX})`}
+                  ids={photoIds}
+                  selected={v.galleryPhotoIds}
+                  multiple
+                  onToggle={(id) => set("galleryPhotoIds", v.galleryPhotoIds.includes(id) ? v.galleryPhotoIds.filter((x) => x !== id) : v.galleryPhotoIds.length < GALLERY_MAX ? [...v.galleryPhotoIds, id] : v.galleryPhotoIds)}
+                />
+                {fields.logo ? <PhotoPicker label="Logo penyelenggara" ids={photoIds} selected={v.logoPhotoId ? [v.logoPhotoId] : []} onToggle={(id) => set("logoPhotoId", v.logoPhotoId === id ? null : id)} /> : null}
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        <InvitationMusicCard eventId={eventId} request={musicRequest} files={musicFiles} value={v.musicId} onChange={(id) => set("musicId", id)} />
 
         <Card>
           <CardHeader className="flex-row items-center justify-between gap-3">
             <div className="flex flex-col gap-1">
-              <CardTitle>Jadwal Acara</CardTitle>
-              <CardDescription>Mis. Akad & Resepsi, atau Registrasi & Acara Utama. Lokasi utama: {venue.name}.</CardDescription>
+              <CardTitle>{fields.sessionsLabel}</CardTitle>
+              <CardDescription>
+                {fields.sessionsHint} Lokasi utama: {venue.name}.
+              </CardDescription>
             </div>
             <Button
               variant="secondary"
               size="sm"
-              disabled={v.sessions.length >= 6}
+              disabled={v.sessions.length >= 8}
               onClick={() => set("sessions", [...v.sessions, { id: `s${Date.now().toString(36)}`, name: "", startsAtLocal: v.sessions.at(-1)?.startsAtLocal ?? "", place: venue.name }])}
             >
               <Plus />
@@ -238,22 +373,53 @@ export function InvitationEditor({
         </Card>
       </div>
 
-      <aside aria-label="Pratinjau undangan" className="lg:sticky lg:top-20 lg:self-start">
-        <p className="mb-2 flex items-center justify-between text-caption font-semibold text-fg-muted">
-          Pratinjau langsung
-          <span className="font-normal">Tampilan final template: Tahap 5</span>
-        </p>
-        <InvitationPreview
-          palette={palette}
-          title={v.title}
-          hosts={v.hosts}
-          greeting={v.greeting}
-          sessions={v.sessions.map((s) => ({ id: s.id, name: s.name, when: localLabel(s.startsAtLocal, timezone), place: s.place || venue.name }))}
-          extraInfo={v.extraInfo}
-          rsvpLabel={v.rsvpDeadlineLocal ? localLabel(v.rsvpDeadlineLocal, timezone) : null}
-          guestName={sampleGuest}
-        />
+      <aside aria-label="Pratinjau undangan" className={cn("flex flex-col gap-3", device === "mobile" ? "lg:sticky lg:top-20 lg:self-start" : "lg:order-first")}>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-caption font-semibold text-fg-muted">Pratinjau langsung · QR contoh</p>
+          <div role="group" aria-label="Ukuran pratinjau" className="flex gap-1">
+            <Button size="icon" variant={device === "mobile" ? "secondary" : "tertiary"} aria-pressed={device === "mobile"} aria-label="Ponsel" onClick={() => setDevice("mobile")}>
+              <Smartphone />
+            </Button>
+            <Button size="icon" variant={device === "desktop" ? "secondary" : "tertiary"} aria-pressed={device === "desktop"} aria-label="Desktop" onClick={() => setDevice("desktop")}>
+              <Monitor />
+            </Button>
+          </div>
+        </div>
+        <TemplateFrame view={view} device={device} />
+        {publicLink ? (
+          <div className="flex flex-col gap-1 rounded-card border border-border bg-surface p-3">
+            <p className="text-caption font-semibold text-fg">Link undangan umum</p>
+            <p className="text-caption text-fg-muted">Tanpa nama tamu, RSVP, dan QR. Link pribadi tamu tetap /g/[kode] (dipakai pesan WhatsApp).</p>
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded bg-gray-100 px-2 py-1 text-caption">{publicLink}</code>
+              <Button size="icon" variant="tertiary" aria-label="Salin link umum" onClick={() => void navigator.clipboard.writeText(publicLink).then(() => notify.success("Link disalin."))}>
+                <Copy />
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </aside>
     </div>
+  );
+}
+
+function PhotoPicker({ label, ids, selected, multiple, onToggle }: { label: string; ids: string[]; selected: string[]; multiple?: boolean; onToggle: (id: string) => void }) {
+  return (
+    <fieldset>
+      <legend className="mb-2 text-body-sm font-semibold text-fg">{label}</legend>
+      <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+        {ids.map((id, n) => {
+          const on = selected.includes(id);
+          return (
+            <label key={id} className={cn("relative block cursor-pointer overflow-hidden rounded-md border-2 has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-navy-800/30", on ? "border-navy-900" : "border-transparent")}>
+              <input type={multiple ? "checkbox" : "radio"} className="sr-only" checked={on} onChange={() => onToggle(id)} onClick={multiple ? undefined : () => on && onToggle(id)} />
+              {/* eslint-disable-next-line @next/next/no-img-element -- foto privat lewat route admin */}
+              <img src={`/api/admin/foto-pesanan/${id}`} alt={`Foto ${n + 1}`} loading="lazy" className="aspect-square w-full object-cover" />
+              {on ? <span className="absolute right-1 top-1 rounded bg-navy-900 px-1.5 text-[0.6875rem] font-semibold text-white">{multiple ? selected.indexOf(id) + 1 : "✓"}</span> : null}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
   );
 }

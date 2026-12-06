@@ -66,7 +66,7 @@ const baseOrder = (p: Partial<Order> = {}): Order => ({
   packageSnapshot: { id: "p", name: "P", maxInvites: 100, features: [], price: 5_000_000 },
   totalAmount: 5_000_000, dpAmount: 2_500_000,
   eventDetails: { name: "E", type: "wedding", startsAt: "2026-12-19T03:00:00Z", timezone: "Asia/Jakarta", venueName: "", venueAddress: "", mapUrl: "", notes: "" },
-  requestedTemplateId: null, draftGuests: [], status: "awaiting_verification", paymentStatus: "dp", resultsLocked: false,
+  requestedTemplateId: null, requestedCultureId: null, musicRequest: null, draftGuests: [], status: "awaiting_verification", paymentStatus: "dp", resultsLocked: false,
   eventId: null, cancellationTermsAcceptedAt: null, previewApprovedAt: null, previewRevisionCount: 0, wa: { templateId: null, text: "", status: "none", note: null, submittedAt: null, approvedAt: null, approvedBy: null }, waClauseAcceptedAt: null, waClauseRecord: null, adminNotes: "", isNew: false,
   createdBy: "client", stoppedBy: null, dpResolution: null, dpResolutionNote: null, dpResolvedBy: null, dpResolvedAt: null,
   createdAt: "", updatedAt: "", ...p,
@@ -175,7 +175,11 @@ describe("palet template", () => {
       for (const p of t.palettes) {
         expect(contrastRatio(p.onPrimary, p.primary), `${t.id} onPrimary`).toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(p.ink, p.background), `${t.id} ink`).toBeGreaterThanOrEqual(4.5);
+        // Judul & tombol garis memakai warna utama di atas latar.
+        expect(contrastRatio(p.primary, p.background), `${t.id}/${p.id} primary di latar`).toBeGreaterThanOrEqual(4.5);
       }
+      expect(t.palettes.length, `${t.id} punya pilihan warna`).toBeGreaterThanOrEqual(2);
+      expect(t.palettes[0].id).toBe("bawaan");
     }
   });
 });

@@ -3,17 +3,15 @@
 import { CheckCircle2, MessageCircle, Monitor, PencilLine, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { ActionDialog } from "@/components/admin/action-dialog";
-import { InvitationPreview, type PreviewSession } from "@/components/invitation/invitation-preview";
+import { TemplateFrame } from "@/components/invitation/template-frame";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/state";
 import { decidePreview } from "@/lib/actions/client";
-import type { TemplatePalette } from "@/lib/domain/types";
+import type { InvitationView } from "@/templates/undangan/_shared/view";
 import { cn } from "@/lib/utils";
 
-type PreviewData = { palette: TemplatePalette; title: string; hosts: string; greeting: string; sessions: PreviewSession[]; extraInfo: string; rsvpLabel: string | null };
-
 /** Pratinjau mobile/desktop + Setujui / Minta Revisi (desain 7.6, keputusan founder: revisi maks 3). */
-export function PreviewSwitcher({ preview }: { preview: PreviewData }) {
+export function PreviewSwitcher({ view }: { view: InvitationView }) {
   const [device, setDevice] = useState<"mobile" | "desktop">("mobile");
   return (
     <div className="flex flex-col gap-4">
@@ -37,7 +35,8 @@ export function PreviewSwitcher({ preview }: { preview: PreviewData }) {
           </button>
         ))}
       </div>
-      <InvitationPreview {...preview} guestName="Bapak/Ibu Contoh Tamu" device={device} />
+      <TemplateFrame view={view} device={device} />
+      <p className="text-center text-caption text-fg-muted">Nama tamu dan QR di atas hanya contoh. Setiap tamu menerima link pribadi dengan nama dan QR masing-masing.</p>
     </div>
   );
 }

@@ -125,6 +125,8 @@ export async function getEventBundle(id: string) {
   return structuredClone({
     event,
     order: event.orderId ? d.orders.find((o) => o.id === event.orderId) ?? null : null,
+    /** Foto unggahan klien untuk pesanan ini (pilihan sampul/galeri/logo undangan). */
+    orderPhotoIds: event.orderId ? d.orderPhotos.filter((p) => p.orderId === event.orderId).map((p) => p.id) : [],
     categories: d.categories.filter((c) => c.eventId === id),
     guests,
     rsvps,
@@ -274,6 +276,8 @@ export function buildGuestRows(b: EventBundle) {
       ...g,
       category: g.categoryId ? catById.get(g.categoryId) ?? null : null,
       rsvpStatus: rsvp?.status ?? "pending",
+      /** Pesan RSVP untuk penyelenggara (privat: hanya admin & klien). */
+      rsvpMessage: rsvp?.message ?? null,
       rsvpCompanions: rsvp?.companions ?? 0,
       delivery: deliveries[0] ? { status: deliveries[0].status, error: deliveries[0].failReason ? FAIL_REASONS[deliveries[0].failReason] : deliveries[0].error } : null,
       checkedInAt: valid?.checkedInAt ?? null,

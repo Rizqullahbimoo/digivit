@@ -1,7 +1,10 @@
 "use server";
 
+import { COUPLE_MAX, GALLERY_MAX } from "@/lib/domain/invitation";
 import { refresh } from "next/cache";
 import { z } from "zod";
+import { TEMPLATE_SCHEMAS } from "@/templates/undangan/schemas";
+import { removeEventMusic } from "@/lib/data/invitation-music";
 import { requireAdmin } from "@/lib/auth";
 import * as m from "@/lib/data/mutations";
 import { db } from "@/lib/data/mock-db";
@@ -408,7 +411,13 @@ const invitationSchema = z.object({
   sessions: z
     .array(z.object({ id: z.string().max(40), name: z.string().trim().min(2, "Isi nama sesi.").max(60), startsAtLocal: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Isi waktu sesi."), place: z.string().trim().max(120).default("") }))
     .min(1, "Minimal satu sesi acara.")
-    .max(6),
+    .max(8),
+  couple: z.array(z.object({ name: z.string().trim().max(80), detail: z.string().trim().max(160).default("") })).max(COUPLE_MAX).default([]),
+  coverPhotoId: id.nullable().default(null),
+  galleryPhotoIds: z.array(id).max(GALLERY_MAX, `Maksimal ${GALLERY_MAX} foto galeri.`).default([]),
+  logoPhotoId: id.nullable().default(null),
+  musicId: z.string().max(40).nullable().default(null),
+  cultureId: z.string().max(20).nullable().default(null),
 });
 
 export type InvitationFormValues = z.input<typeof invitationSchema>;
@@ -418,23 +427,39 @@ export async function saveInvitation(eventId: string, values: InvitationFormValu
   const parsed = invitationSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
   const v = parsed.data;
+  const content = {
+    title: v.title,
+    hosts: v.hosts,
+    greeting: v.greeting,
+    paletteId: v.paletteId,
+    extraInfo: v.extraInfo,
+    sessions: v.sessions.map((s) => ({ id: s.id, name: s.name, startsAt: fromLocalInput(s.startsAtLocal, v.timezone)!, place: s.place })),
+    couple: v.couple.filter((c) => c.name),
+    coverPhotoId: v.coverPhotoId,
+    galleryPhotoIds: [...new Set(v.galleryPhotoIds)],
+    logoPhotoId: v.logoPhotoId,
+    musicId: v.musicId,
+    cultureId: v.templateId === "adat-nusantara" ? v.cultureId : null,
+  };
+  // Aturan per template (templates/undangan/<id>/schema.ts): mis. corporate tanpa mempelai.
+  const perTemplate = TEMPLATE_SCHEMAS[v.templateId].schema.safeParse(content);
+  if (!perTemplate.success) return invalid(perTemplate.error);
   return done(
     m.saveInvitation(
       eventId,
       v.templateId as TemplateId,
-      {
-        title: v.title,
-        hosts: v.hosts,
-        greeting: v.greeting,
-        paletteId: v.paletteId,
-        extraInfo: v.extraInfo,
-        sessions: v.sessions.map((s) => ({ id: s.id, name: s.name, startsAt: fromLocalInput(s.startsAtLocal, v.timezone)!, place: s.place })),
-      },
+      content,
       v.rsvpDeadlineLocal ? fromLocalInput(v.rsvpDeadlineLocal, v.timezone) : null,
       admin.name,
     ),
     "Isi undangan disimpan.",
   );
+}
+
+/** Hapus file musik latar acara (undangan yang memakainya kembali tanpa musik). */
+export async function removeInvitationMusic(eventId: string, musicId: string): Promise<Res> {
+  const admin = await requireAdmin();
+  return done(removeEventMusic(id.parse(eventId), String(musicId).slice(0, 60), admin.name), "File musik dihapus.");
 }
 
 export async function setInvitationPublished(eventId: string, published: boolean): Promise<Res> {

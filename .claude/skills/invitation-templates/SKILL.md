@@ -23,6 +23,7 @@ Acuan bisnis: `docs/PRD.md` 4.5, M8, M9. Acuan visual: `docs/Prompt-Desain-Digiv
 
 ## Performa & aksesibilitas
 - Meta tag Open Graph per undangan untuk pratinjau link di WhatsApp.
-- Gambar terkompresi (WebP/AVIF), galeri lazy-load, tampil cepat di 4G; tanpa autoplay musik.
+- Gambar terkompresi (WebP/AVIF), galeri lazy-load, tampil cepat di 4G.
+- Musik (keputusan founder 2026-12-06): mengikuti permintaan klien; satu file per acara diunggah admin; diputar otomatis dan berulang saat tamu membuka undangan (mulai pada sentuhan pertama bila browser memblokir), tombol jeda selalu ada, pratinjau tidak memutar sendiri.
 - Kontras teks memenuhi WCAG AA pada setiap pilihan warna; `prefers-reduced-motion` dihormati; animasi pembuka ≤500ms.
 - Uji di 360, 375, 390, 414px.
