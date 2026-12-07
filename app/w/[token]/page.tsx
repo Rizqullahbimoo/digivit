@@ -7,6 +7,7 @@ import { SelfWalkin } from "@/components/walkin/self-walkin";
 import { findEventByWalkinToken } from "@/lib/data/checkins";
 import { selfWalkinOpen } from "@/lib/domain/checkin";
 import { formatDate, formatTime } from "@/lib/format";
+import { readAs, SERVICE_READER } from "@/lib/data/unit";
 
 export const metadata: Metadata = { title: "Form Tamu", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
@@ -24,7 +25,7 @@ export default function WalkinPage({ params, searchParams }: PageProps<"/w/[toke
 async function Content({ params, searchParams }: Pick<PageProps<"/w/[token]">, "params" | "searchParams">) {
   await connection();
   const [{ token }, sp] = await Promise.all([params, searchParams]);
-  const event = findEventByWalkinToken(token);
+  const event = await readAs(SERVICE_READER, () => findEventByWalkinToken(token));
   const kiosk = sp.kiosk === "1";
 
   return (

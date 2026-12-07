@@ -6,9 +6,9 @@ import { attendanceSummary } from "@/lib/domain/guests";
 import { isUnpaidNearEvent } from "@/lib/domain/payments";
 import type { Client } from "@/lib/domain/types";
 import { requireAdmin } from "@/lib/auth";
-import { expireOverdueOrders } from "./client-portal";
 import { getVendorSettingsForAdmin, listPackagesForAdmin } from "./vendor-store";
 import { db } from "./mock-db";
+import { readAs, SERVICE_READER } from "./unit";
 
 /**
  * Lapisan baca data untuk panel admin.
@@ -20,6 +20,9 @@ import { db } from "./mock-db";
  */
 
 /**
+ * Pesanan kedaluwarsa ditutup otomatis di readAs sebelum data dibaca.
+ */
+/**
  * Waktu request di server. Halaman memanggil ini (bukan Date.now() langsung) setelah
  * data dibaca, sehingga render tetap murni dan waktu konsisten dalam satu request.
  */
@@ -27,9 +30,10 @@ import { db } from "./mock-db";
  * Setiap pembacaan admin memeriksa sesi admin di sini (dekat data), bukan hanya di layout:
  * pada navigasi sisi klien layout tidak dirender ulang. requireAdmin() di-cache per request.
  */
-async function adminRead() {
+async function adminView<T>(fn: () => T): Promise<T> {
   await connection();
-  await requireAdmin();
+  const admin = await requireAdmin();
+  return readAs(admin, fn);
 }
 
 export async function getRequestTime() {
@@ -45,35 +49,35 @@ export async function getSettings() {
 /* ---------------- Pesanan ---------------- */
 
 export async function listOrders() {
-  await adminRead();
-  expireOverdueOrders();
-  const d = db();
-  return d.orders
-    .map((o) => ({
-      ...o,
-      client: publicClient(d.clients.find((c) => c.id === o.clientId)!),
-      unpaidNearEvent: isUnpaidNearEvent(o),
-    }))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return adminView(() => {
+    const d = db();
+    return d.orders
+      .map((o) => ({
+        ...o,
+        client: publicClient(d.clients.find((c) => c.id === o.clientId)!),
+        unpaidNearEvent: isUnpaidNearEvent(o),
+      }))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  });
 }
 
 export type OrderListItem = Awaited<ReturnType<typeof listOrders>>[number];
 
 export async function getOrderDetail(id: string) {
-  await adminRead();
-  expireOverdueOrders();
-  const d = db();
-  const order = d.orders.find((o) => o.id === id);
-  if (!order) return null;
-  return structuredClone({
-    order,
-    client: publicClient(d.clients.find((c) => c.id === order.clientId)!),
-    logs: d.orderLogs.filter((l) => l.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-    payments: d.payments.filter((p) => p.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-    invoices: d.invoices.filter((i) => i.orderId === id),
-    photos: d.orderPhotos.filter((p) => p.orderId === id).map((p) => p.id),
-    event: order.eventId ? d.events.find((e) => e.id === order.eventId) ?? null : null,
-    audit: d.audit.filter((a) => a.orderId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+  return adminView(() => {
+    const d = db();
+    const order = d.orders.find((o) => o.id === id);
+    if (!order) return null;
+    return structuredClone({
+      order,
+      client: publicClient(d.clients.find((c) => c.id === order.clientId)!),
+      logs: d.orderLogs.filter((l) => l.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+      payments: d.payments.filter((p) => p.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+      invoices: d.invoices.filter((i) => i.orderId === id),
+      photos: d.orderPhotos.filter((p) => p.orderId === id).map((p) => p.id),
+      event: order.eventId ? d.events.find((e) => e.id === order.eventId) ?? null : null,
+      audit: d.audit.filter((a) => a.orderId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    });
   });
 }
 
@@ -97,59 +101,75 @@ function eventStats(eventId: string) {
 }
 
 export async function listEvents() {
-  await adminRead();
-  const d = db();
-  return d.events
-    .map((e) => ({
-      ...e,
-      order: e.orderId ? d.orders.find((o) => o.id === e.orderId) ?? null : null,
-      stats: eventStats(e.id),
-      hasStarted: Date.parse(e.startsAt) <= Date.now(),
-    }))
-    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  return adminView(() => {
+    const d = db();
+    return d.events
+      .map((e) => ({
+        ...e,
+        order: e.orderId ? d.orders.find((o) => o.id === e.orderId) ?? null : null,
+        stats: eventStats(e.id),
+        hasStarted: Date.parse(e.startsAt) <= Date.now(),
+      }))
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  });
 }
 
 export type EventListItem = Awaited<ReturnType<typeof listEvents>>[number];
 
 export async function getEventHeader(id: string) {
-  await adminRead();
-  const d = db();
-  const event = d.events.find((e) => e.id === id);
-  if (!event) return null;
-  return structuredClone({
-    event,
-    order: event.orderId ? d.orders.find((o) => o.id === event.orderId) ?? null : null,
+  return adminView(() => {
+    const d = db();
+    const event = d.events.find((e) => e.id === id);
+    if (!event) return null;
+    return structuredClone({
+      event,
+      order: event.orderId ? d.orders.find((o) => o.id === event.orderId) ?? null : null,
+    });
   });
 }
 
 export async function getEventBundle(id: string) {
-  await adminRead();
-  const d = db();
-  const event = d.events.find((e) => e.id === id);
-  if (!event) return null;
-  const guests = d.guests.filter((g) => g.eventId === id);
-  const guestIds = new Set(guests.map((g) => g.id));
-  const checkins = d.checkins.filter((c) => c.eventId === id);
-  const rsvps = d.rsvps.filter((r) => guestIds.has(r.guestId));
-  const broadcasts = d.broadcasts.filter((b) => b.eventId === id);
-  const broadcastIds = new Set(broadcasts.map((b) => b.id));
-  return structuredClone({
-    event,
-    order: event.orderId ? d.orders.find((o) => o.id === event.orderId) ?? null : null,
-    /** Foto unggahan klien untuk pesanan ini (pilihan sampul/galeri/logo undangan). */
-    orderPhotoIds: event.orderId ? d.orderPhotos.filter((p) => p.orderId === event.orderId).map((p) => p.id) : [],
-    categories: d.categories.filter((c) => c.eventId === id),
-    guests,
-    rsvps,
-    checkins,
-    invitation: d.invitations.find((i) => i.eventId === id) ?? null,
-    broadcasts,
-    recipients: d.recipients.filter((r) => broadcastIds.has(r.broadcastId)),
-    ushers: d.ushers.filter((u) => u.eventId === id),
-    clientAccess: d.clientAccess.filter((c) => c.eventId === id),
-    audit: d.audit.filter((a) => a.eventId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    stats: attendanceSummary(guests, checkins, rsvps),
-  });
+  return adminView(() => eventBundle(id));
+}
+
+/**
+ * Bundel acara untuk server SETELAH akses diperiksa pemanggil (klien pemilik pesanan atau
+ * link /c bertoken). Dipakai ekspor kehadiran; jangan dipanggil tanpa pemeriksaan akses.
+ */
+export async function getEventBundleForVerifiedAccess(id: string) {
+  await connection();
+  return readAs(SERVICE_READER, () => eventBundle(id));
+}
+
+function eventBundle(id: string) {
+  {
+    const d = db();
+    const event = d.events.find((e) => e.id === id);
+    if (!event) return null;
+    const guests = d.guests.filter((g) => g.eventId === id);
+    const guestIds = new Set(guests.map((g) => g.id));
+    const checkins = d.checkins.filter((c) => c.eventId === id);
+    const rsvps = d.rsvps.filter((r) => guestIds.has(r.guestId));
+    const broadcasts = d.broadcasts.filter((b) => b.eventId === id);
+    const broadcastIds = new Set(broadcasts.map((b) => b.id));
+    return structuredClone({
+      event,
+      order: event.orderId ? d.orders.find((o) => o.id === event.orderId) ?? null : null,
+      /** Foto unggahan klien untuk pesanan ini (pilihan sampul/galeri/logo undangan). */
+      orderPhotoIds: event.orderId ? d.orderPhotos.filter((p) => p.orderId === event.orderId).map((p) => p.id) : [],
+      categories: d.categories.filter((c) => c.eventId === id),
+      guests,
+      rsvps,
+      checkins,
+      invitation: d.invitations.find((i) => i.eventId === id) ?? null,
+      broadcasts,
+      recipients: d.recipients.filter((r) => broadcastIds.has(r.broadcastId)),
+      ushers: d.ushers.filter((u) => u.eventId === id),
+      clientAccess: d.clientAccess.filter((c) => c.eventId === id),
+      audit: d.audit.filter((a) => a.eventId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      stats: attendanceSummary(guests, checkins, rsvps),
+    });
+  }
 }
 
 export type EventBundle = NonNullable<Awaited<ReturnType<typeof getEventBundle>>>;
@@ -157,21 +177,21 @@ export type EventBundle = NonNullable<Awaited<ReturnType<typeof getEventBundle>>
 /* ---------------- Pembayaran ---------------- */
 
 export async function listPayments() {
-  await adminRead();
-  expireOverdueOrders();
-  const d = db();
-  return d.payments
-    .map((p) => {
-      const order = d.orders.find((o) => o.id === p.orderId)!;
-      return {
-        ...p,
-        order,
-        client: publicClient(d.clients.find((c) => c.id === order.clientId)!),
-        invoice: d.invoices.find((i) => i.paymentId === p.id) ?? null,
-        hasProof: d.paymentProofs.some((x) => x.paymentId === p.id),
-      };
-    })
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return adminView(() => {
+    const d = db();
+    return d.payments
+      .map((p) => {
+        const order = d.orders.find((o) => o.id === p.orderId)!;
+        return {
+          ...p,
+          order,
+          client: publicClient(d.clients.find((c) => c.id === order.clientId)!),
+          invoice: d.invoices.find((i) => i.paymentId === p.id) ?? null,
+          hasProof: d.paymentProofs.some((x) => x.paymentId === p.id),
+        };
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  });
 }
 
 export type PaymentListItem = Awaited<ReturnType<typeof listPayments>>[number];
@@ -179,94 +199,97 @@ export type PaymentListItem = Awaited<ReturnType<typeof listPayments>>[number];
 /* ---------------- Klien ---------------- */
 
 export async function listClients() {
-  await adminRead();
-  return structuredClone(db().clients.map(publicClient)).sort((a, b) => a.name.localeCompare(b.name, "id"));
+  return adminView(() => {
+    return structuredClone(db().clients.map(publicClient)).sort((a, b) => a.name.localeCompare(b.name, "id"));
+  });
 }
 
 /* ---------------- Paket ---------------- */
 
 export async function listPackages() {
-  await adminRead();
   const packages = await listPackagesForAdmin();
-  const d = db();
-  return packages.map((p) => ({ ...p, orderCount: d.orders.filter((o) => o.packageId === p.id).length }));
+  return adminView(() => {
+    const d = db();
+    return packages.map((p) => ({ ...p, orderCount: d.orders.filter((o) => o.packageId === p.id).length }));
+  });
 }
 
 /* ---------------- Dashboard ---------------- */
 
 export async function getDashboard() {
-  await adminRead();
-  expireOverdueOrders();
-  const d = db();
-  const now = new Date();
-  const todayKey = localDateKey(now.toISOString(), "Asia/Jakarta");
-  const activeOrders = d.orders.filter((o) => !["cancelled", "rejected", "expired", "completed"].includes(o.status));
-  const todaysCheckins = d.checkins.filter((c) => c.status === "valid" && localDateKey(c.checkedInAt, "Asia/Jakarta") === todayKey);
-  const upcoming = d.events
-    .filter((e) => Date.parse(e.endsAt ?? e.startsAt) >= now.getTime() && e.status !== "archived")
-    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
-    .slice(0, 5)
-    .map((e) => ({ ...e, stats: eventStats(e.id) }));
+  return adminView(() => {
+    const d = db();
+    const now = new Date();
+    const todayKey = localDateKey(now.toISOString(), "Asia/Jakarta");
+    const activeOrders = d.orders.filter((o) => !["cancelled", "rejected", "expired", "completed"].includes(o.status));
+    const todaysCheckins = d.checkins.filter((c) => c.status === "valid" && localDateKey(c.checkedInAt, "Asia/Jakarta") === todayKey);
+    const upcoming = d.events
+      .filter((e) => Date.parse(e.endsAt ?? e.startsAt) >= now.getTime() && e.status !== "archived")
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+      .slice(0, 5)
+      .map((e) => ({ ...e, stats: eventStats(e.id) }));
 
-  const activity = [
-    ...d.orderLogs.map((l) => ({
-      id: l.id,
-      at: l.createdAt,
-      kind: "order" as const,
-      orderId: l.orderId,
-      orderNumber: d.orders.find((o) => o.id === l.orderId)?.orderNumber ?? "",
-      toStatus: l.toStatus,
-      actor: l.actor,
-    })),
-  ]
-    .sort((a, b) => b.at.localeCompare(a.at))
-    .slice(0, 8);
+    const activity = [
+      ...d.orderLogs.map((l) => ({
+        id: l.id,
+        at: l.createdAt,
+        kind: "order" as const,
+        orderId: l.orderId,
+        orderNumber: d.orders.find((o) => o.id === l.orderId)?.orderNumber ?? "",
+        toStatus: l.toStatus,
+        actor: l.actor,
+      })),
+    ]
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .slice(0, 8);
 
-  return {
-    totals: {
-      orders: d.orders.length,
-      activeOrders: activeOrders.length,
-      awaitingVerification: d.orders.filter((o) => o.status === "awaiting_verification").length,
-      activeEvents: d.events.filter((e) => e.status === "active").length,
-      guests: d.guests.length,
-      checkinsToday: todaysCheckins.length,
-      unpaid: activeOrders.filter((o) => o.paymentStatus !== "paid" && o.status !== "draft").length,
-      paymentsToVerify: d.payments.filter((p) => p.status === "awaiting_verification").length,
-    },
-    attention: {
-      newOrders: d.orders.filter((o) => o.isNew),
-      paymentsToVerify: d.payments
-        .filter((p) => p.status === "awaiting_verification")
-        .map((p) => ({ ...p, order: d.orders.find((o) => o.id === p.orderId)! })),
-      unpaidNearEvent: d.orders.filter((o) => isUnpaidNearEvent(o, now)),
-      dpToReview: d.orders.filter((o) => o.dpResolution === "needs_review"),
-    },
-    upcoming,
-    activity,
-  };
+    return {
+      totals: {
+        orders: d.orders.length,
+        activeOrders: activeOrders.length,
+        awaitingVerification: d.orders.filter((o) => o.status === "awaiting_verification").length,
+        activeEvents: d.events.filter((e) => e.status === "active").length,
+        guests: d.guests.length,
+        checkinsToday: todaysCheckins.length,
+        unpaid: activeOrders.filter((o) => o.paymentStatus !== "paid" && o.status !== "draft").length,
+        paymentsToVerify: d.payments.filter((p) => p.status === "awaiting_verification").length,
+      },
+      attention: {
+        newOrders: d.orders.filter((o) => o.isNew),
+        paymentsToVerify: d.payments
+          .filter((p) => p.status === "awaiting_verification")
+          .map((p) => ({ ...p, order: d.orders.find((o) => o.id === p.orderId)! })),
+        unpaidNearEvent: d.orders.filter((o) => isUnpaidNearEvent(o, now)),
+        dpToReview: d.orders.filter((o) => o.dpResolution === "needs_review"),
+      },
+      upcoming,
+      activity,
+    };
+  });
 }
 
 /** Jumlah untuk lencana navigasi. */
 export async function getNavCounts() {
-  await adminRead();
-  expireOverdueOrders();
-  const d = db();
-  return {
-    orders: d.orders.filter((o) => o.status === "awaiting_verification").length,
-    payments: d.payments.filter((p) => p.status === "awaiting_verification").length,
-  };
+  return adminView(() => {
+    const d = db();
+    return {
+      orders: d.orders.filter((o) => o.status === "awaiting_verification").length,
+      payments: d.payments.filter((p) => p.status === "awaiting_verification").length,
+    };
+  });
 }
 
 /* ---------------- Ringkasan lintas acara ---------------- */
 
 export async function listInvitationOverview() {
-  await adminRead();
-  const d = db();
-  return d.events.map((e) => ({
-    event: e,
-    order: e.orderId ? d.orders.find((o) => o.id === e.orderId) ?? null : null,
-    invitation: d.invitations.find((i) => i.eventId === e.id) ?? null,
-  }));
+  return adminView(() => {
+    const d = db();
+    return d.events.map((e) => ({
+      event: e,
+      order: e.orderId ? d.orders.find((o) => o.id === e.orderId) ?? null : null,
+      invitation: d.invitations.find((i) => i.eventId === e.id) ?? null,
+    }));
+  });
 }
 
 /* ---------------- Baris tamu (tab Tamu, ekspor, broadcast) ---------------- */

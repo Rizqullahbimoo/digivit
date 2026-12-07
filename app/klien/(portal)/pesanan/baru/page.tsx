@@ -6,6 +6,7 @@ import { getClient } from "@/lib/data/client-portal";
 import { getClientDraft, listActivePackages } from "@/lib/data/client-repo";
 import { emptyOrderForm } from "@/lib/domain/order-form";
 import { formatPhone } from "@/lib/domain/phone";
+import { readAs, SERVICE_READER } from "@/lib/data/unit";
 
 export const metadata: Metadata = { title: "Pesan Undangan" };
 
@@ -14,7 +15,7 @@ export default async function NewOrderPage({ searchParams }: PageProps<"/klien/p
   const draftParam = typeof sp.draf === "string" ? sp.draf : null;
   const paketParam = typeof sp.paket === "string" ? sp.paket : null;
   const me = await requireClient(`/klien/pesanan/baru${draftParam ? `?draf=${draftParam}` : paketParam ? `?paket=${paketParam}` : ""}`);
-  const client = getClient(me.id)!;
+  const client = (await readAs(SERVICE_READER, () => getClient(me.id)))!;
   const [draft, packages] = await Promise.all([draftParam ? getClientDraft(me.id, draftParam) : null, listActivePackages()]);
   const initial = draft?.data ?? emptyOrderForm({ name: client.name, email: client.email, phone: client.phone ? formatPhone(client.phone) : "", institution: client.institution ?? "" });
   if (!draft && paketParam && packages.some((p) => p.id === paketParam)) initial.packageId = paketParam;

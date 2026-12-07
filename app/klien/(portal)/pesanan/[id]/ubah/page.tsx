@@ -11,6 +11,7 @@ import { getClientOrder, listActivePackages } from "@/lib/data/client-repo";
 import { toLocalInput } from "@/lib/domain/dates";
 import { fromEventDetails } from "@/lib/domain/order-form";
 import { formatPhone } from "@/lib/domain/phone";
+import { readAs, SERVICE_READER } from "@/lib/data/unit";
 
 export const metadata: Metadata = { title: "Perbaiki Pesanan" };
 
@@ -21,7 +22,7 @@ export default async function ReviseOrderPage({ params }: PageProps<"/klien/pesa
   const d = await getClientOrder(me.id, id);
   if (!d) notFound();
   const { order, logs } = d;
-  const client = getClient(me.id)!;
+  const client = (await readAs(SERVICE_READER, () => getClient(me.id)))!;
   if (order.status !== "needs_revision") {
     return (
       <ClientPage narrow>

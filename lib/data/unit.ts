@@ -1,8 +1,10 @@
 import "server-only";
+import { cache } from "react";
 import type { AdminSession } from "@/lib/auth";
-import { currentDatabase, supabaseStoreEnabled, type Q } from "@/lib/db";
+import { asService, currentDatabase, supabaseStoreEnabled, type Q } from "@/lib/db";
 import { withIdentity, type DbIdentity } from "@/lib/db/scope";
-import type { MockDb } from "./mock-db";
+import { expireOverdueOrders } from "./client-portal";
+import { db, type MockDb } from "./mock-db";
 import { TABLES, fromRow, rowKey, toRow, type Row, type TableSpec } from "./tables";
 import { unitStorage } from "./unit-context";
 import { packageFromRow, settingsFromRow, type PackageRow, type VendorSettingsRow } from "./vendor-rows";
@@ -52,7 +54,7 @@ export async function runUnit<T>(who: UnitIdentity, fn: () => T | Promise<T>): P
           const ws = await loadWorkingSet(q, vendorId);
           const before = snapshot(ws, vendorId);
           const result = await unitStorage.run(ws, fn);
-          await writeChanges(q, before, ws, vendorId);
+          if (await writeChanges(q, before, ws, vendorId)) generation++;
           return result;
         },
         { isolation: "repeatable read" },
@@ -63,6 +65,75 @@ export async function runUnit<T>(who: UnitIdentity, fn: () => T | Promise<T>): P
     }
   }
 }
+
+/* --------------------------- Pembungkus --------------------------- */
+
+/** Tulis sebagai admin yang login (RLS: hanya vendor-nya). */
+export function adminUnit<T>(admin: AdminSession, fn: () => T | Promise<T>) {
+  return runUnit({ kind: "admin", admin }, fn);
+}
+
+/**
+ * Tulis dengan service role. HANYA setelah server memeriksa akses: sesi klien + kepemilikan
+ * (clientId), token/PIN usher, kode tamu, token link, atau tanda tangan webhook.
+ */
+export function serviceUnit<T>(fn: () => T | Promise<T>) {
+  return runUnit({ kind: "service" }, fn);
+}
+
+/** Bertambah setiap unit menyimpan perubahan; salinan baca lama tidak dipakai lagi. */
+let generation = 0;
+const SERVICE = "service" as const;
+type Reader = AdminSession | typeof SERVICE;
+
+/**
+ * Pesanan yang lewat batas bayar DP ditutup otomatis (PRD 4.3) sebelum data dibaca.
+ * Selalu sebagai sistem (service role): menutup juga transaksi gateway yang hanya boleh diubah server.
+ * Cek ringan dulu; unit penuh hanya bila ada kandidat (syarat sama dengan isDpOverdue, lebih longgar).
+ */
+async function expireDueOrders() {
+  const [{ due }] = await asService((q) =>
+    q.query<{ due: boolean }>(
+      `select exists (
+         select 1 from public.orders o join public.payments p on p.order_id = o.id and p.type = 'dp'
+         where o.status = 'awaiting_dp' and p.status in ('pending', 'rejected') and p.due_at < now() + interval '1 minute'
+       ) as due`,
+    ),
+  );
+  if (due) await serviceUnit(() => expireOverdueOrders());
+}
+
+/** Salinan baca per permintaan (React cache), dibekukan agar perubahan tak sengaja langsung gagal. */
+const readSnapshot = cache(async (reader: Reader, gen: number): Promise<MockDb> => {
+  void gen;
+  await expireDueOrders();
+  const ws = await runUnit(reader === SERVICE ? { kind: "service" } : { kind: "admin", admin: reader }, () => db());
+  return deepFreeze(ws);
+});
+
+function deepFreeze<T>(v: T): T {
+  if (v && typeof v === "object" && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const x of Object.values(v)) deepFreeze(x);
+  }
+  return v;
+}
+
+/**
+ * Baca data. `fn` sinkron dan TIDAK boleh mengubah data (salinan beku). Di dalam unit tulis,
+ * memakai data unit itu. Mode DEMO: data di memori (pesanan kedaluwarsa ditutup dulu, seperti sebelumnya).
+ */
+export async function readAs<T>(reader: Reader, fn: () => T): Promise<T> {
+  if (!supabaseStoreEnabled()) {
+    expireOverdueOrders();
+    return fn();
+  }
+  if (unitStorage.getStore()) return fn();
+  const snap = await readSnapshot(reader, generation);
+  return unitStorage.run(snap, fn);
+}
+
+export const SERVICE_READER = SERVICE;
 
 /* ------------------------------ Muat ------------------------------ */
 
@@ -153,8 +224,10 @@ function groupBy<T>(items: T[], key: (x: T) => string) {
   return [...m.values()];
 }
 
+/** Menulis perubahan; true bila ada yang ditulis. */
 async function writeChanges(q: Q, before: Snapshot, ws: MockDb, vendorId: string) {
   const plans = planChanges(before, ws, vendorId);
+  const any = plans.some((p) => p.inserts.length + p.updates.length + p.deletes.length > 0);
 
   for (const { spec, inserts } of plans) {
     for (const rows of groupBy(inserts, (r) => Object.keys(r).sort().join(","))) {
@@ -182,4 +255,5 @@ async function writeChanges(q: Q, before: Snapshot, ws: MockDb, vendorId: string
     const match = spec.pk.map((c) => `t.${ident(c)} = s.${ident(c)}`).join(" and ");
     await q.query(`delete from public.${spec.table} as t using jsonb_populate_recordset(null::public.${spec.table}, $1::jsonb) as s where ${match}`, [JSON.stringify(pkRows)]);
   }
+  return any;
 }

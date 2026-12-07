@@ -5,6 +5,7 @@ import { BasicQrPage, InvalidGuestLink } from "@/components/guest/basic-qr-page"
 import { getGuestInvitation, invitationOgInfo, vendorContact } from "@/lib/data/invitation-repo";
 import { InvitationLoading } from "@/templates/undangan/_shared/loading";
 import { TemplateView } from "@/templates/undangan/registry";
+import { readAs, SERVICE_READER } from "@/lib/data/unit";
 
 /**
  * Link pribadi tamu (keputusan founder Tahap 5): undangan lengkap bertemplate dengan nama tamu,
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: PageProps<"/g/[kode]">): Prom
   const robots = { index: false, follow: false };
   if (!inv) return { title: "Undangan", robots };
   if (inv.kind === "basic") return { title: `QR Masuk · ${inv.event.name}`, robots, referrer: "no-referrer" };
-  const og = invitationOgInfo(inv.slug);
+  const og = await readAs(SERVICE_READER, () => invitationOgInfo(inv.slug));
   const title = og ? `${og.wedding ? "Undangan Pernikahan" : "Undangan"} ${og.hosts}` : "Undangan";
   const description = og ? `${og.day} · ${og.venue}` : undefined;
   return {

@@ -7,11 +7,10 @@ import { gatewaySignature } from "@/lib/domain/gateway";
 import { emptyOrderForm } from "@/lib/domain/order-form";
 import type { OrderFormDraftData } from "@/lib/domain/types";
 import { getSimulationGateway } from "@/lib/payments/gateway";
-import { createTestPostgres, pgliteDatabase } from "@/supabase/tests/harness";
+import { createSeededDatabase, PERSISTED } from "@/supabase/tests/seeded";
 import * as cp from "./client-portal";
 import { db, type MockDb } from "./mock-db";
 import { applyOrderAction, resolveDp } from "./mutations";
-import { buildSeed } from "./seed";
 import { TABLES } from "./tables";
 import { isRetryable, runUnit } from "./unit";
 
@@ -21,28 +20,15 @@ import { isRetryable, runUnit } from "./unit";
  * memakai logika yang sama dengan DEMO, RLS tetap membatasi admin, kegagalan dibatalkan utuh.
  */
 
+// Postgres WASM bisa lambat saat banyak berkas tes berjalan paralel.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 });
+
 const SVC = { kind: "service" } as const;
-const PERSISTED = TABLES.filter((t) => !t.noTable && !t.pendingStorage);
 
 let pg: PGlite;
 let seed: MockDb;
 let admin: AdminSession;
 let otherAdmin: AdminSession;
-
-/** Id DEMO (mis. "order_0001") → UUID, konsisten di seluruh data (termasuk isi JSON). */
-function withUuids(src: MockDb): MockDb {
-  const map = new Map<string, string>([[src.vendorId, crypto.randomUUID()]]);
-  for (const [key, value] of Object.entries(src)) {
-    if (!Array.isArray(value) || key === "processedNotifications") continue;
-    if (key === "packages") for (const p of value as { id: string }[]) map.set(p.id, crypto.randomUUID());
-    for (const item of value as { id?: unknown }[]) {
-      if (typeof item?.id === "string" && /^[a-z][a-z0-9_-]*$/.test(item.id) && !map.has(item.id)) map.set(item.id, crypto.randomUUID());
-    }
-  }
-  const walk = (v: unknown): unknown =>
-    typeof v === "string" ? (map.get(v) ?? v) : Array.isArray(v) ? v.map(walk) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)])) : v;
-  return walk(src) as MockDb;
-}
 
 /** Bentuk yang diharapkan setelah dimuat: field yang tidak disimpan diisi nilai bawaan. */
 function expected(d: MockDb, key: (typeof PERSISTED)[number]["key"]) {
@@ -88,33 +74,8 @@ async function payDp(clientId: string, orderId: string) {
 }
 
 beforeAll(async () => {
-  pg = await createTestPostgres();
-  setDatabaseForTests(pgliteDatabase(pg));
-  seed = withUuids(buildSeed(new Date()));
-
-  const adminId = crypto.randomUUID();
-  const otherAdminId = crypto.randomUUID();
-  const otherVendor = crypto.randomUUID();
-  admin = { id: adminId, name: "Admin Uji", email: "admin@contoh.test", vendorId: seed.vendorId, role: "owner", demo: false };
-  otherAdmin = { id: otherAdminId, name: "Admin Lain", email: "lain@contoh.test", vendorId: otherVendor, role: "owner", demo: false };
-  await pg.exec(`
-    insert into vendors (id, name, created_at) values ('${seed.vendorId}', 'Digivit', now() - interval '1 day'), ('${otherVendor}', 'Vendor Lain', now());
-    insert into vendor_settings (vendor_id, vendor_name) values ('${seed.vendorId}', 'Digivit'), ('${otherVendor}', 'Vendor Lain');
-    insert into auth.users (id, email) values ('${adminId}', 'admin@contoh.test'), ('${otherAdminId}', 'lain@contoh.test');
-    insert into admin_users (id, vendor_id, name, email) values ('${adminId}', '${seed.vendorId}', 'Admin Uji', 'admin@contoh.test'), ('${otherAdminId}', '${otherVendor}', 'Admin Lain', 'lain@contoh.test');
-  `);
-  await sql(
-    `insert into packages (id, vendor_id, name, description, max_invites, features, price, is_active, is_recommended, sort_order)
-     select id, vendor_id, name, description, max_invites, features, price, is_active, is_recommended, sort_order
-     from jsonb_populate_recordset(null::packages, $1::jsonb)`,
-    [JSON.stringify(seed.packages.map((p) => ({ id: p.id, vendor_id: p.vendorId, name: p.name, description: p.description, max_invites: p.maxInvites, features: p.features, price: p.price, is_active: p.isActive, is_recommended: p.isRecommended, sort_order: p.sortOrder })))],
-  );
-
-  // Seluruh data DEMO ditulis lewat penulis unit kerja itu sendiri (semua baris = sisipan baru).
   vi.stubEnv("DATA_STORE", "supabase");
-  await runUnit(SVC, () => {
-    for (const spec of PERSISTED) (db()[spec.key] as unknown[]).push(...structuredClone(seed[spec.key] as unknown[]));
-  });
+  ({ pg, seed, admin, otherAdmin } = await createSeededDatabase());
 }, 120_000);
 
 afterAll(() => {

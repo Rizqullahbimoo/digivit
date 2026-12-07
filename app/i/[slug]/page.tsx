@@ -5,12 +5,13 @@ import { Suspense } from "react";
 import { getPublicInvitation, invitationOgInfo } from "@/lib/data/invitation-repo";
 import { InvitationLoading } from "@/templates/undangan/_shared/loading";
 import { TemplateView } from "@/templates/undangan/registry";
+import { readAs, SERVICE_READER } from "@/lib/data/unit";
 
 /** Link undangan umum (keputusan founder Tahap 5): template tanpa nama tamu, tanpa RSVP & QR. */
 export async function generateMetadata({ params }: PageProps<"/i/[slug]">): Promise<Metadata> {
   await connection();
   const { slug } = await params;
-  const og = invitationOgInfo(slug);
+  const og = await readAs(SERVICE_READER, () => invitationOgInfo(slug));
   if (!og) return { title: "Undangan", robots: { index: false } };
   const title = `${og.wedding ? "Undangan Pernikahan" : "Undangan"} ${og.hosts}`;
   const description = `${og.day} · ${og.venue}`;

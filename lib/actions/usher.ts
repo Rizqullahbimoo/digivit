@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { findUsherByToken } from "@/lib/data/checkins";
 import { audit } from "@/lib/data/mutations";
+import { readAs, serviceUnit, SERVICE_READER } from "@/lib/data/unit";
 import { usherAccessState, USHER_ACCESS_MESSAGE } from "@/lib/domain/checkin";
 import { verifyPin } from "@/lib/domain/codes";
 import { RateLimiter } from "@/lib/domain/rate-limit";
@@ -19,7 +20,7 @@ export async function usherLogin(token: string, pin: string): Promise<LoginResul
   const parsed = z.object({ token: z.string().min(8).max(80), pin: z.string().regex(/^\d{4,6}$/) }).safeParse({ token, pin });
   if (!parsed.success) return { ok: false, message: "PIN terdiri dari 6 angka." };
 
-  const found = findUsherByToken(parsed.data.token);
+  const found = await readAs(SERVICE_READER, () => findUsherByToken(parsed.data.token));
   if (!found) return { ok: false, message: "Link usher tidak valid. Minta link baru ke admin." };
   const state = usherAccessState(found.usher, found.event, new Date());
   if (state !== "active") return { ok: false, message: USHER_ACCESS_MESSAGE[state] };
@@ -46,7 +47,7 @@ export async function usherLogin(token: string, pin: string): Promise<LoginResul
     path: cookiePath(parsed.data.token),
     expires: s.expires,
   });
-  audit({ eventId: found.event.id, actor: found.usher.label, action: "usher_login", summary: `Usher "${found.usher.label}" masuk.` });
+  await serviceUnit(() => audit({ eventId: found.event.id, actor: found.usher.label, action: "usher_login", summary: `Usher "${found.usher.label}" masuk.` }));
   return { ok: true };
 }
 

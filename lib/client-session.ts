@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { getClient } from "@/lib/data/client-portal";
+import { readAs, SERVICE_READER } from "@/lib/data/unit";
 
 /**
  * Sesi akun klien (keputusan founder 2026-12-04: email + kata sandi).
@@ -60,7 +61,7 @@ export async function getClientSession() {
   await connection();
   const s = readValue((await cookies()).get(CLIENT_COOKIE)?.value);
   if (!s) return null;
-  const client = getClient(s.clientId);
+  const client = await readAs(SERVICE_READER, () => getClient(s.clientId));
   if (!client || !client.passwordHash || fingerprint(client.passwordHash) !== s.fp) return null;
   return { id: client.id, name: client.name, email: client.email };
 }

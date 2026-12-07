@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { InvitationEditor } from "@/components/admin/invitation-editor";
 import { AdminPage } from "@/components/admin/page-header";
 import { listEventMusic } from "@/lib/data/invitation-music";
+import { readAs } from "@/lib/data/unit";
+import { requireAdmin } from "@/lib/auth";
 import { guestQrSvg } from "@/lib/data/invitation-repo";
 import { getEventBundle } from "@/lib/data/repo";
 import { publicInvitationLink } from "@/lib/links";
@@ -16,6 +18,7 @@ export default async function EventInvitationPage({ params }: PageProps<"/admin/
   const b = await getEventBundle(id);
   if (!b) notFound();
   const e = b.event;
+  const musicFiles = await readAs(await requireAdmin(), () => listEventMusic(e.id));
   const inv = b.invitation;
   const sample = b.guests.find((g) => g.source === "invited")?.name ?? "Nama Tamu";
   return (
@@ -38,7 +41,7 @@ export default async function EventInvitationPage({ params }: PageProps<"/admin/
         publicLink={inv?.slug ? publicInvitationLink(inv.slug) : null}
         demoQrSvg={await guestQrSvg("contohdemo23")}
         nowIso={new Date().toISOString()}
-        musicFiles={listEventMusic(e.id)}
+        musicFiles={musicFiles}
         musicRequest={b.order?.musicRequest ?? null}
         requestedCultureId={b.order?.requestedCultureId ?? null}
         initial={{

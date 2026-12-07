@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import * as cp from "@/lib/data/client-portal";
 import { db } from "@/lib/data/mock-db";
+import { readAs, serviceUnit, SERVICE_READER } from "@/lib/data/unit";
 import { parseGuestFile } from "@/lib/data/excel";
 import { CLIENT_COOKIE, CLIENT_COOKIE_PATH, createClientSessionValue, getClientSession, safeNext, sessionCookieOptions } from "@/lib/client-session";
 import { gatewaySignature } from "@/lib/domain/gateway";
@@ -55,7 +56,7 @@ const g = globalThis as typeof globalThis & { __clientAuthLimit?: { email: RateL
 const limits = (g.__clientAuthLimit ??= { email: new RateLimiter(5, 15 * 60_000), ip: new RateLimiter(30, 15 * 60_000), reset: new RateLimiter(5, 15 * 60_000) });
 
 async function setSession(clientId: string) {
-  const c = cp.getClient(clientId)!;
+  const c = (await readAs(SERVICE_READER, () => cp.getClient(clientId)))!;
   const s = createClientSessionValue(c.id, c.passwordHash);
   (await cookies()).set(CLIENT_COOKIE, s.value, sessionCookieOptions(s.expires));
 }
@@ -67,7 +68,7 @@ export async function clientLogin(input: { email: string; password: string; next
   const ip = await clientIp();
   const wait = Math.max(limits.email.retryAfter(email), limits.ip.retryAfter(ip));
   if (wait > 0) return { ok: false, message: `Terlalu banyak percobaan. Coba lagi dalam ${Math.ceil(wait / 60)} menit.` };
-  const client = cp.authenticateClient(email, parsed.data.password);
+  const client = await serviceUnit(() => cp.authenticateClient(email, parsed.data.password));
   if (!client) {
     limits.email.take(email);
     limits.ip.take(ip);
@@ -93,7 +94,7 @@ export async function clientRegister(input: z.input<typeof registerSchema> & { n
   const ip = await clientIp();
   if (limits.ip.retryAfter(ip) > 0) return { ok: false, message: "Terlalu banyak percobaan. Coba lagi nanti." };
   limits.ip.take(ip);
-  const r = cp.registerClient({ name: v.name, email: v.email, phone: v.phone, institution: v.institution, password: v.password });
+  const r = await serviceUnit(() => cp.registerClient({ name: v.name, email: v.email, phone: v.phone, institution: v.institution, password: v.password }));
   if (!r.ok) return { ok: false, message: r.reason, fieldErrors: r.fieldErrors };
   await setSession(r.data!.clientId);
   return { ok: true, message: "Akun dibuat. Selamat datang di Digivit.", data: { redirectTo: safeNext(input.next) } };
@@ -113,7 +114,7 @@ export async function requestPasswordReset(email: string): Promise<Res<{ demoLin
   const key = parsed.data.toLowerCase();
   if (limits.reset.retryAfter(key) > 0) return { ok: false, message: "Terlalu banyak permintaan. Coba lagi dalam 15 menit." };
   limits.reset.take(key);
-  const r = cp.requestPasswordReset(key);
+  const r = await serviceUnit(() => cp.requestPasswordReset(key));
   const emailConnected = Boolean(process.env.RESEND_API_KEY);
   return {
     ok: true,
@@ -128,7 +129,7 @@ export async function resetPassword(input: { token: string; password: string; co
   const problem = passwordProblem(input.password ?? "");
   if (problem) return { ok: false, message: INVALID, fieldErrors: { password: problem } };
   if (input.password !== input.confirm) return { ok: false, message: INVALID, fieldErrors: { confirm: "Kata sandi tidak sama." } };
-  const r = cp.resetPassword(token.data, input.password);
+  const r = await serviceUnit(() => cp.resetPassword(token.data, input.password));
   if (!r.ok) return { ok: false, message: r.reason };
   await setSession(r.data!.clientId);
   return { ok: true, message: "Kata sandi baru tersimpan. Anda sudah masuk." };
@@ -140,7 +141,7 @@ export async function changePassword(input: { current: string; password: string;
   const problem = passwordProblem(input.password ?? "");
   if (problem) return { ok: false, message: INVALID, fieldErrors: { password: problem } };
   if (input.password !== input.confirm) return { ok: false, message: INVALID, fieldErrors: { confirm: "Kata sandi tidak sama." } };
-  const r = cp.changePassword(me.id, String(input.current ?? ""), input.password);
+  const r = await serviceUnit(() => cp.changePassword(me.id, String(input.current ?? ""), input.password));
   if (!r.ok) return { ok: false, message: r.reason, fieldErrors: r.fieldErrors };
   await setSession(me.id); // sesi lain (perangkat lain) otomatis berakhir
   return { ok: true, message: "Kata sandi diganti." };
@@ -151,7 +152,7 @@ export async function updateProfile(input: { name: string; phone: string; instit
   if (!me) return SESSION_ENDED;
   const parsed = bookerSchema.pick({ name: true, phone: true, institution: true }).safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
-  return done(cp.updateProfile(me.id, parsed.data), "Profil disimpan.");
+  return done(await serviceUnit(() => cp.updateProfile(me.id, parsed.data)), "Profil disimpan.");
 }
 
 /* ============================ Form pemesanan ============================ */
@@ -161,7 +162,7 @@ export async function saveOrderDraft(input: { draftId: string | null; step: numb
   if (!me) return SESSION_ENDED;
   const parsed = z.object({ draftId: id.nullable(), step: z.number().int().min(0).max(6), data: draftDataSchema }).safeParse(input);
   if (!parsed.success) return { ok: false, message: "Draf tidak bisa disimpan. Muat ulang halaman." };
-  const r = cp.saveDraft(me.id, parsed.data.draftId, parsed.data.step, parsed.data.data as OrderFormDraftData);
+  const r = await serviceUnit(() => cp.saveDraft(me.id, parsed.data.draftId, parsed.data.step, parsed.data.data as OrderFormDraftData));
   return r.ok ? { ok: true, message: "Draf tersimpan.", data: r.data } : { ok: false, message: r.reason };
 }
 
@@ -169,7 +170,7 @@ export async function deleteOrderDraft(draftId: string): Promise<Res> {
   const me = await getClientSession();
   if (!me) return SESSION_ENDED;
   if (!id.safeParse(draftId).success) return { ok: false, message: "Draf tidak ditemukan." };
-  return done(cp.deleteDraft(me.id, draftId), "Draf dihapus.");
+  return done(await serviceUnit(() => cp.deleteDraft(me.id, draftId)), "Draf dihapus.");
 }
 
 export async function uploadOrderPhoto(input: { draftId: string; dataUrl: string }): Promise<Res<{ photoId: string }>> {
@@ -178,14 +179,14 @@ export async function uploadOrderPhoto(input: { draftId: string; dataUrl: string
   if (!id.safeParse(input.draftId).success) return { ok: false, message: "Simpan draf terlebih dahulu." };
   const img = parseImageDataUrl(input.dataUrl);
   if ("error" in img) return { ok: false, message: img.error };
-  const r = cp.addDraftPhoto(me.id, input.draftId, img.mime, img.base64);
+  const r = await serviceUnit(() => cp.addDraftPhoto(me.id, input.draftId, img.mime, img.base64));
   return r.ok ? { ok: true, message: "Foto ditambahkan.", data: r.data } : { ok: false, message: r.reason };
 }
 
 export async function removeOrderPhoto(input: { draftId: string; photoId: string }): Promise<Res> {
   const me = await getClientSession();
   if (!me) return SESSION_ENDED;
-  const r = cp.removeDraftPhoto(me.id, String(input.draftId), String(input.photoId));
+  const r = await serviceUnit(() => cp.removeDraftPhoto(me.id, String(input.draftId), String(input.photoId)));
   return r.ok ? { ok: true, message: "Foto dihapus." } : { ok: false, message: r.reason };
 }
 
@@ -194,7 +195,7 @@ export async function parseClientGuestFile(orderId: string, formData: FormData):
   const me = await getClientSession();
   if (!me) return SESSION_ENDED;
   if (!id.safeParse(orderId).success) return { ok: false, message: "Pesanan tidak ditemukan." };
-  const existing = cp.existingGuestContacts(me.id, orderId);
+  const existing = await readAs(SERVICE_READER, () => cp.existingGuestContacts(me.id, orderId));
   if (!existing) return { ok: false, message: "Pesanan tidak ditemukan." };
   const parsed = await readGuestFile(formData);
   if (!parsed.ok) return parsed;
@@ -224,7 +225,7 @@ export async function submitClientOrder(input: { draftId: string; termsAccepted:
   const me = await getClientSession();
   if (!me) return SESSION_ENDED;
   if (!id.safeParse(input.draftId).success) return { ok: false, message: "Draf tidak ditemukan." };
-  return done(await cp.submitOrder(me.id, input.draftId, input.termsAccepted === true, input.waClauseAccepted === true), "Pesanan terkirim. Tagihan DP sudah terbit.");
+  return done(await serviceUnit(() => cp.submitOrder(me.id, input.draftId, input.termsAccepted === true, input.waClauseAccepted === true)), "Pesanan terkirim. Tagihan DP sudah terbit.");
 }
 
 export async function resubmitClientOrder(input: { orderId: string; data: OrderFormDraftData }): Promise<Res> {
@@ -232,7 +233,7 @@ export async function resubmitClientOrder(input: { orderId: string; data: OrderF
   if (!me) return SESSION_ENDED;
   const parsed = z.object({ orderId: id, data: draftDataSchema }).safeParse(input);
   if (!parsed.success) return { ok: false, message: INVALID };
-  return done(cp.resubmitOrder(me.id, parsed.data.orderId, parsed.data.data as OrderFormDraftData), "Perbaikan terkirim. Pesanan Anda kembali kami verifikasi.");
+  return done(await serviceUnit(() => cp.resubmitOrder(me.id, parsed.data.orderId, parsed.data.data as OrderFormDraftData)), "Perbaikan terkirim. Pesanan Anda kembali kami verifikasi.");
 }
 
 export async function cancelClientOrder(input: { orderId: string; reason: string; confirmed: boolean }): Promise<Res> {
@@ -240,7 +241,7 @@ export async function cancelClientOrder(input: { orderId: string; reason: string
   if (!me) return SESSION_ENDED;
   const parsed = z.object({ orderId: id, reason: z.string().max(500), confirmed: z.boolean() }).safeParse(input);
   if (!parsed.success) return { ok: false, message: INVALID };
-  return done(cp.clientCancelOrder(me.id, parsed.data.orderId, parsed.data.reason, parsed.data.confirmed), "Pesanan dibatalkan.");
+  return done(await serviceUnit(() => cp.clientCancelOrder(me.id, parsed.data.orderId, parsed.data.reason, parsed.data.confirmed)), "Pesanan dibatalkan.");
 }
 
 export async function decidePreview(input: { orderId: string; decision: "approve" | "revise"; note?: string }): Promise<Res> {
@@ -250,7 +251,7 @@ export async function decidePreview(input: { orderId: string; decision: "approve
   if (!parsed.success) return { ok: false, message: INVALID };
   const v = parsed.data;
   return done(
-    cp.clientPreviewDecision(me.id, v.orderId, v.decision, v.note),
+    await serviceUnit(() => cp.clientPreviewDecision(me.id, v.orderId, v.decision, v.note)),
     v.decision === "approve" ? "Terima kasih. Undangan Anda siap masuk proses pengiriman." : "Permintaan revisi terkirim. Kami akan memperbarui pratinjau.",
   );
 }
@@ -262,7 +263,7 @@ export async function payWithGateway(paymentId: string): Promise<Res<{ redirectU
   if (!me) return SESSION_ENDED;
   if (!id.safeParse(paymentId).success) return { ok: false, message: "Tagihan tidak ditemukan." };
   try {
-    const r = await cp.startGatewayPayment(me.id, paymentId);
+    const r = await serviceUnit(() => cp.startGatewayPayment(me.id, paymentId));
     return r.ok ? { ok: true, message: "Membuka halaman pembayaran…", data: r.data } : { ok: false, message: r.reason };
   } catch {
     return { ok: false, message: "Payment gateway sedang tidak tersedia. Coba lagi atau gunakan QRIS." };
@@ -275,7 +276,7 @@ export async function uploadPaymentProof(input: { paymentId: string; dataUrl: st
   if (!id.safeParse(input.paymentId).success) return { ok: false, message: "Tagihan tidak ditemukan." };
   const img = parseImageDataUrl(input.dataUrl);
   if ("error" in img) return { ok: false, message: img.error };
-  return done(cp.uploadPaymentProof(me.id, input.paymentId, img.mime, img.base64), "Bukti bayar terkirim. Admin akan memverifikasi pembayaran Anda.");
+  return done(await serviceUnit(() => cp.uploadPaymentProof(me.id, input.paymentId, img.mime, img.base64)), "Bukti bayar terkirim. Admin akan memverifikasi pembayaran Anda.");
 }
 
 /**
@@ -290,13 +291,17 @@ export async function simulateGatewayPayment(input: { gatewayOrderId: string; ou
   if (!gw) return { ok: false, message: "Simulasi tidak tersedia." };
   const parsed = z.object({ gatewayOrderId: z.string().min(1).max(80), outcome: z.enum(["settlement", "expire"]) }).safeParse(input);
   if (!parsed.success) return { ok: false, message: INVALID };
-  const tx = db().gatewayTransactions.find((x) => x.id === parsed.data.gatewayOrderId);
-  const p = tx ? db().payments.find((x) => x.id === tx.paymentId) : null;
-  if (!tx || !p || !cp.ownedOrder(me.id, p.orderId)) return { ok: false, message: "Transaksi tidak ditemukan." };
+  const found = await readAs(SERVICE_READER, () => {
+    const tx = db().gatewayTransactions.find((x) => x.id === parsed.data.gatewayOrderId);
+    const p = tx ? db().payments.find((x) => x.id === tx.paymentId) : null;
+    return tx && p && cp.ownedOrder(me.id, p.orderId) ? { tx: structuredClone(tx), p: structuredClone(p) } : null;
+  });
+  if (!found) return { ok: false, message: "Transaksi tidak ditemukan." };
+  const { tx, p } = found;
   const r = gw.simulate(tx.id, parsed.data.outcome);
   if (!r) return { ok: false, message: "Transaksi tidak ditemukan." };
   const notification = { ...r, signature_key: gatewaySignature(r.order_id, r.status_code, r.gross_amount, gw.serverKey) };
-  const out = await cp.processGatewayNotification(notification);
+  const out = await serviceUnit(() => cp.processGatewayNotification(notification));
   if (out.status !== 200) return { ok: false, message: out.message };
   refresh();
   return { ok: true, message: parsed.data.outcome === "settlement" ? "Pembayaran diterima gateway." : "Transaksi dibatalkan.", data: { orderId: p.orderId } };
@@ -323,7 +328,7 @@ export async function saveClientGuest(input: { orderId: string; key: string | nu
   if (v.phone && !normalizePhone(v.phone)) return { ok: false, message: INVALID, fieldErrors: { phone: "Nomor WhatsApp tidak valid. Contoh: 0812-3456-7890." } };
   if (!id.safeParse(input.orderId).success || (input.key !== null && !id.safeParse(input.key).success)) return { ok: false, message: "Tamu tidak ditemukan." };
   return done(
-    cp.clientSaveGuest(me.id, input.orderId, input.key, { name: v.name, phone: v.phone ? normalizePhone(v.phone) : null, email: v.email || null, institution: v.institution || null, category: v.category || null }),
+    await serviceUnit(() => cp.clientSaveGuest(me.id, input.orderId, input.key, { name: v.name, phone: v.phone ? normalizePhone(v.phone) : null, email: v.email || null, institution: v.institution || null, category: v.category || null })),
     input.key === null ? "Tamu ditambahkan." : "Data tamu disimpan.",
   );
 }
@@ -332,7 +337,7 @@ export async function deleteClientGuest(input: { orderId: string; key: string })
   const me = await getClientSession();
   if (!me) return SESSION_ENDED;
   if (!id.safeParse(input.orderId).success || !id.safeParse(input.key).success) return { ok: false, message: "Tamu tidak ditemukan." };
-  return done(cp.clientDeleteGuest(me.id, input.orderId, input.key), "Tamu dihapus.");
+  return done(await serviceUnit(() => cp.clientDeleteGuest(me.id, input.orderId, input.key)), "Tamu dihapus.");
 }
 
 /** Simpan baris impor yang lolos validasi (divalidasi ulang di server terhadap data pesanan). */
@@ -340,12 +345,12 @@ export async function importClientGuests(input: { orderId: string; rows: GuestRo
   const me = await getClientSession();
   if (!me) return SESSION_ENDED;
   if (!id.safeParse(input.orderId).success || !Array.isArray(input.rows) || input.rows.length > 2000) return { ok: false, message: INVALID };
-  const existing = cp.existingGuestContacts(me.id, input.orderId);
+  const existing = await readAs(SERVICE_READER, () => cp.existingGuestContacts(me.id, input.orderId));
   if (!existing) return { ok: false, message: "Pesanan tidak ditemukan." };
   const valid = validateGuestRows(input.rows, existing).filter((r) => !r.errors.length);
   if (!valid.length) return { ok: false, message: "Tidak ada baris yang valid untuk disimpan." };
   return done(
-    cp.clientImportGuests(me.id, input.orderId, valid.map((r) => ({ name: r.name, phone: r.phone, email: r.email, institution: r.institution, category: r.category }))),
+    await serviceUnit(() => cp.clientImportGuests(me.id, input.orderId, valid.map((r) => ({ name: r.name, phone: r.phone, email: r.email, institution: r.institution, category: r.category })))),
     `${valid.length} tamu ditambahkan.`,
   );
 }

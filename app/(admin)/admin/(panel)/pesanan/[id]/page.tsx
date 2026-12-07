@@ -12,6 +12,8 @@ import { getOrderDetail } from "@/lib/data/repo";
 import { WaClauseRecordCard } from "@/components/admin/wa-clause-record";
 import { WaTextReview } from "@/components/admin/wa-text-review";
 import { waTextInfo } from "@/lib/data/send-queue-repo";
+import { readAs } from "@/lib/data/unit";
+import { requireAdmin } from "@/lib/auth";
 import { APP_HOST } from "@/lib/links";
 import { daysUntil, hLabel } from "@/lib/domain/dates";
 import { localDay, waClauseState } from "@/lib/domain/send-queue";
@@ -34,6 +36,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/pesa
   const detail = await getOrderDetail(id);
   if (!detail) notFound();
   const { order, client, logs, payments, invoices, event, audit, photos } = detail;
+  const waInfo = await readAs(await requireAdmin(), () => waTextInfo(order.id));
   const ev = order.eventDetails;
   const start = new Date(ev.startsAt);
   const guestCheck = validateGuestRows(order.draftGuests.map((g) => ({ name: g.name, phone: g.phone, institution: g.institution, category: g.category })));
@@ -166,7 +169,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/pesa
             orderId={order.id}
             eventId={order.eventId}
             wa={order.wa}
-            {...waTextInfo(order.id)}
+            {...waInfo}
             appHost={APP_HOST}
           />
           <WaClauseRecordCard orderId={order.id} clause={waClauseState(order)} tz={ev.timezone} todayKey={localDay(new Date(), ev.timezone)} />

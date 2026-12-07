@@ -18,7 +18,21 @@ import {
   type MessageVars,
 } from "@/lib/domain/send-queue";
 import type { BroadcastRecipient, DigivitEvent, Guest, Order, SendSession } from "@/lib/domain/types";
+import { requireAdmin } from "@/lib/auth";
 import { db } from "./mock-db";
+import { readAs, SERVICE_READER } from "./unit";
+
+/** Baca panel admin: sesi admin diperiksa di sini, RLS vendor berlaku. */
+async function adminView<T>(fn: () => T): Promise<T> {
+  await connection();
+  return readAs(await requireAdmin(), fn);
+}
+
+/** Baca portal klien SETELAH sesi klien diperiksa pemanggil (kepemilikan dicek per clientId). */
+async function serverView<T>(fn: () => T): Promise<T> {
+  await connection();
+  return readAs(SERVICE_READER, fn);
+}
 import {
   clientKeyOf,
   dailySentCount,
@@ -132,70 +146,71 @@ function sessionView(s: SendSession, tz: DigivitEvent["timezone"]) {
 
 /** A20: seluruh data Antrian Kirim satu acara. */
 export async function getQueueBoard(eventId: string) {
-  await connection();
-  const d = db();
-  const event = d.events.find((e) => e.id === eventId);
-  if (!event) return null;
-  const order = event.orderId ? d.orders.find((o) => o.id === event.orderId) ?? null : null;
-  const queue = queueOf(eventId);
-  const eligibility = broadcastEligibility(order);
-  const { cats } = categoryInfo(eventId);
-  const nowDate = new Date();
-  const key = clientKeyOf(event, order);
-  const dailySent = dailySentCount(key, event.timezone, nowDate);
-  const unlocked = dailyUnlocked(key, event.timezone, nowDate);
+  return adminView(() => {
+    const d = db();
+    const event = d.events.find((e) => e.id === eventId);
+    if (!event) return null;
+    const order = event.orderId ? d.orders.find((o) => o.id === event.orderId) ?? null : null;
+    const queue = queueOf(eventId);
+    const eligibility = broadcastEligibility(order);
+    const { cats } = categoryInfo(eventId);
+    const nowDate = new Date();
+    const key = clientKeyOf(event, order);
+    const dailySent = dailySentCount(key, event.timezone, nowDate);
+    const unlocked = dailyUnlocked(key, event.timezone, nowDate);
 
-  let rows: QueueRowView[] = [];
-  if (queue) {
-    const raw = recipientsOf(queue.id);
-    const dup = duplicatePhoneGroups(raw.filter((r) => r.status === "pending" || r.status === "needs_fix").map((r) => ({ id: r.id, phone: normalizePhone(recipientGuests(r)[0]?.phone) })));
-    const dupIds = new Set([...dup.values()].flat());
-    rows = queueOrder(raw.map((r) => rowView(r, event, order, dupIds)));
-  }
-  const inQueue = new Set(rows.flatMap((r) => r.guestIds));
-  const notInQueue = d.guests.filter((g) => g.eventId === eventId && g.source === "invited" && !inQueue.has(g.id));
-  const running = runningSession(eventId);
-  const sessions = d.sendSessions.filter((s) => s.eventId === eventId).sort((a, z) => (z.startedAt ?? z.scheduledAt ?? "").localeCompare(a.startedAt ?? a.scheduledAt ?? ""));
-  const rules = queue ? queue.rules : null;
-  const summary = summarize(rows);
-  return structuredClone({
-    nowIso: nowDate.toISOString(),
-    event: { id: event.id, name: event.name, startsAt: event.startsAt, timezone: event.timezone, noticeOpening: event.noticeOpening },
-    order: order ? { id: order.id, orderNumber: order.orderNumber, status: order.status, wa: order.wa, clause: waClauseState(order) } : null,
-    eligibility: eligibility.ok ? { ok: true as const, reason: null } : { ok: false as const, reason: eligibility.reason },
-    textApproved: order?.wa.status === "approved",
-    queue: queue
-      ? {
-          id: queue.id,
-          messageBody: queue.messageBody,
-          reminderBody: queue.reminderBody,
-          rules: queue.rules,
-          effective: effectiveRules(queue.rules),
-          clientSelfSend: queue.clientSelfSend,
-          salutationByCategory: queue.salutationByCategory,
-          textHistory: queue.textHistory,
-          status: queue.status,
-        }
-      : null,
-    rows,
-    summary,
-    categories: cats.map((c) => ({ id: c.id, name: c.name, color: c.color, notInQueue: notInQueue.filter((g) => g.categoryId === c.id).length })),
-    notInQueue: notInQueue.map((g) => ({ id: g.id, name: g.name, categoryId: g.categoryId, hasPhone: Boolean(normalizePhone(g.phone)) })),
-    session: running ? sessionView(running, event.timezone) : null,
-    scheduledSessions: sessions.filter((s) => s.status === "scheduled").map((s) => sessionView(s, event.timezone)),
-    sessionHistory: sessions.filter((s) => s.status === "ended").map((s) => sessionView(s, event.timezone)),
-    deviceLabels: [...new Set(d.sendSessions.map((s) => s.deviceLabel))],
-    pacing: {
-      block: running && rules ? sendBlock(running.pace, dailySent, rules, nowDate, unlocked) : null,
-      dailySent,
-      dailyLimit: rules ? effectiveRules(rules).dailyLimit : 0,
-      dailyWarning: rules ? dailyWarning(dailySent, rules) : false,
-      unlocked,
-      quota: rules ? dailyQuota(dailySent, rules, unlocked, summary.pending) : null,
-    },
-    warnings: scheduleWarnings(nowDate, event.startsAt, event.timezone),
-    estimateDays: rules ? estimateDays(summary.pending, rules) : 0,
-    canMarkDistributed: Boolean(queue && order?.status === "ready_to_send" && summary.pending === 0 && summary.total > 0),
+    let rows: QueueRowView[] = [];
+    if (queue) {
+      const raw = recipientsOf(queue.id);
+      const dup = duplicatePhoneGroups(raw.filter((r) => r.status === "pending" || r.status === "needs_fix").map((r) => ({ id: r.id, phone: normalizePhone(recipientGuests(r)[0]?.phone) })));
+      const dupIds = new Set([...dup.values()].flat());
+      rows = queueOrder(raw.map((r) => rowView(r, event, order, dupIds)));
+    }
+    const inQueue = new Set(rows.flatMap((r) => r.guestIds));
+    const notInQueue = d.guests.filter((g) => g.eventId === eventId && g.source === "invited" && !inQueue.has(g.id));
+    const running = runningSession(eventId);
+    const sessions = d.sendSessions.filter((s) => s.eventId === eventId).sort((a, z) => (z.startedAt ?? z.scheduledAt ?? "").localeCompare(a.startedAt ?? a.scheduledAt ?? ""));
+    const rules = queue ? queue.rules : null;
+    const summary = summarize(rows);
+    return structuredClone({
+      nowIso: nowDate.toISOString(),
+      event: { id: event.id, name: event.name, startsAt: event.startsAt, timezone: event.timezone, noticeOpening: event.noticeOpening },
+      order: order ? { id: order.id, orderNumber: order.orderNumber, status: order.status, wa: order.wa, clause: waClauseState(order) } : null,
+      eligibility: eligibility.ok ? { ok: true as const, reason: null } : { ok: false as const, reason: eligibility.reason },
+      textApproved: order?.wa.status === "approved",
+      queue: queue
+        ? {
+            id: queue.id,
+            messageBody: queue.messageBody,
+            reminderBody: queue.reminderBody,
+            rules: queue.rules,
+            effective: effectiveRules(queue.rules),
+            clientSelfSend: queue.clientSelfSend,
+            salutationByCategory: queue.salutationByCategory,
+            textHistory: queue.textHistory,
+            status: queue.status,
+          }
+        : null,
+      rows,
+      summary,
+      categories: cats.map((c) => ({ id: c.id, name: c.name, color: c.color, notInQueue: notInQueue.filter((g) => g.categoryId === c.id).length })),
+      notInQueue: notInQueue.map((g) => ({ id: g.id, name: g.name, categoryId: g.categoryId, hasPhone: Boolean(normalizePhone(g.phone)) })),
+      session: running ? sessionView(running, event.timezone) : null,
+      scheduledSessions: sessions.filter((s) => s.status === "scheduled").map((s) => sessionView(s, event.timezone)),
+      sessionHistory: sessions.filter((s) => s.status === "ended").map((s) => sessionView(s, event.timezone)),
+      deviceLabels: [...new Set(d.sendSessions.map((s) => s.deviceLabel))],
+      pacing: {
+        block: running && rules ? sendBlock(running.pace, dailySent, rules, nowDate, unlocked) : null,
+        dailySent,
+        dailyLimit: rules ? effectiveRules(rules).dailyLimit : 0,
+        dailyWarning: rules ? dailyWarning(dailySent, rules) : false,
+        unlocked,
+        quota: rules ? dailyQuota(dailySent, rules, unlocked, summary.pending) : null,
+      },
+      warnings: scheduleWarnings(nowDate, event.startsAt, event.timezone),
+      estimateDays: rules ? estimateDays(summary.pending, rules) : 0,
+      canMarkDistributed: Boolean(queue && order?.status === "ready_to_send" && summary.pending === 0 && summary.total > 0),
+    });
   });
 }
 
@@ -203,32 +218,33 @@ export type QueueBoard = NonNullable<Awaited<ReturnType<typeof getQueueBoard>>>;
 
 /** Indeks Antrian Kirim (menggantikan indeks Broadcast). */
 export async function listSendQueueOverview() {
-  await connection();
-  const d = db();
-  return structuredClone(
-    d.events
-      .filter((e) => e.status !== "archived")
-      .map((e) => {
-        const order = e.orderId ? d.orders.find((o) => o.id === e.orderId) ?? null : null;
-        const queue = queueOf(e.id);
-        const rows = queue ? recipientsOf(queue.id) : [];
-        const c = (s: string) => rows.filter((r) => r.status === s).length;
-        return {
-          event: e,
-          orderStatus: order?.status ?? null,
-          waStatus: order?.wa.status ?? null,
-          eligible: broadcastEligibility(order).ok,
-          hasQueue: Boolean(queue),
-          total: rows.length,
-          sent: c("sent"),
-          failed: c("failed"),
-          pending: c("pending"),
-          needsFix: c("needs_fix"),
-          running: Boolean(runningSession(e.id)),
-        };
-      })
-      .sort((a, z) => a.event.startsAt.localeCompare(z.event.startsAt)),
-  );
+  return adminView(() => {
+    const d = db();
+    return structuredClone(
+      d.events
+        .filter((e) => e.status !== "archived")
+        .map((e) => {
+          const order = e.orderId ? d.orders.find((o) => o.id === e.orderId) ?? null : null;
+          const queue = queueOf(e.id);
+          const rows = queue ? recipientsOf(queue.id) : [];
+          const c = (s: string) => rows.filter((r) => r.status === s).length;
+          return {
+            event: e,
+            orderStatus: order?.status ?? null,
+            waStatus: order?.wa.status ?? null,
+            eligible: broadcastEligibility(order).ok,
+            hasQueue: Boolean(queue),
+            total: rows.length,
+            sent: c("sent"),
+            failed: c("failed"),
+            pending: c("pending"),
+            needsFix: c("needs_fix"),
+            running: Boolean(runningSession(e.id)),
+          };
+        })
+        .sort((a, z) => a.event.startsAt.localeCompare(z.event.startsAt)),
+    );
+  });
 }
 
 /** F-WAQ-33: sesi berjalan yang melewati batas (peringatan dashboard). */
@@ -253,26 +269,27 @@ const SAMPLE_VARS = Object.fromEntries(MESSAGE_VARIABLES.map((v) => [v.key, v.sa
 
 /** C12: pilih & sunting teks undangan. Pratinjau memakai tamu sungguhan (F-WAQ-03). */
 export async function getClientWaText(clientId: string, orderId: string) {
-  await connection();
-  const d = db();
-  const order = ownedOrder(clientId, orderId);
-  if (!order) return null;
-  const event = order.eventId ? d.events.find((e) => e.id === order.eventId) ?? null : null;
-  const previewGuests: { id: string; name: string; vars: MessageVars }[] = [];
-  if (event) {
-    const q = queueOf(event.id) ?? { salutationByCategory: {} };
-    const guests = d.guests.filter((g) => g.eventId === event.id && g.source === "invited").slice(0, 6);
-    for (const g of guests) previewGuests.push({ id: g.id, name: g.name, vars: messageVarsFor({ guestId: g.id, mergedGuestIds: [], salutation: null }, event, order, q) });
-  }
-  return structuredClone({
-    order: { id: order.id, orderNumber: order.orderNumber, status: order.status, eventName: order.eventDetails.name },
-    wa: order.wa,
-    editable: waTextEditable(order),
-    hasEvent: Boolean(event),
-    noticeOpening: event?.noticeOpening ?? ("neutral" as const),
-    templates: d.messageTemplates.filter((t) => t.active).sort((a, z) => a.sortOrder - z.sortOrder).map((t) => ({ id: t.id, title: t.title, body: t.body })),
-    sampleVars: previewGuests[0]?.vars ?? SAMPLE_VARS,
-    previewGuests,
+  return serverView(() => {
+    const d = db();
+    const order = ownedOrder(clientId, orderId);
+    if (!order) return null;
+    const event = order.eventId ? d.events.find((e) => e.id === order.eventId) ?? null : null;
+    const previewGuests: { id: string; name: string; vars: MessageVars }[] = [];
+    if (event) {
+      const q = queueOf(event.id) ?? { salutationByCategory: {} };
+      const guests = d.guests.filter((g) => g.eventId === event.id && g.source === "invited").slice(0, 6);
+      for (const g of guests) previewGuests.push({ id: g.id, name: g.name, vars: messageVarsFor({ guestId: g.id, mergedGuestIds: [], salutation: null }, event, order, q) });
+    }
+    return structuredClone({
+      order: { id: order.id, orderNumber: order.orderNumber, status: order.status, eventName: order.eventDetails.name },
+      wa: order.wa,
+      editable: waTextEditable(order),
+      hasEvent: Boolean(event),
+      noticeOpening: event?.noticeOpening ?? ("neutral" as const),
+      templates: d.messageTemplates.filter((t) => t.active).sort((a, z) => a.sortOrder - z.sortOrder).map((t) => ({ id: t.id, title: t.title, body: t.body })),
+      sampleVars: previewGuests[0]?.vars ?? SAMPLE_VARS,
+      previewGuests,
+    });
   });
 }
 
@@ -301,42 +318,44 @@ export function clientSendStatus(order: Order) {
 }
 
 export async function getClientSendStatus(clientId: string, orderId: string) {
-  await connection();
-  const order = ownedOrder(clientId, orderId);
-  if (!order) return null;
-  return structuredClone(clientSendStatus(order));
+  return serverView(() => {
+    const order = ownedOrder(clientId, orderId);
+    if (!order) return null;
+    return structuredClone(clientSendStatus(order));
+  });
 }
 
 /** C13: daftar tamu bagian klien (nomor lengkap karena klien memang perlu mengirim, 7.3). */
 export async function getClientSelfSend(clientId: string, orderId: string) {
-  await connection();
-  const d = db();
-  const order = ownedOrder(clientId, orderId);
-  if (!order?.eventId) return null;
-  const queue = queueOf(order.eventId);
-  const event = d.events.find((e) => e.id === order.eventId)!;
-  if (!queue || !queue.clientSelfSend) return structuredClone({ active: false as const, order: { id: order.id, orderNumber: order.orderNumber, eventName: event.name } });
-  const key = clientKeyOf(event, order);
-  const nowDate = new Date();
-  const dailySent = dailySentCount(key, event.timezone, nowDate);
-  const unlocked = dailyUnlocked(key, event.timezone, nowDate);
-  const raw = recipientsOf(queue.id).filter((r) => r.assignedTo === "client");
-  const rows = queueOrder(raw.map((r) => rowView(r, event, order, new Set()))).map((r) => ({ ...r, sentBy: r.sender === "client" ? "Anda" : r.sentBy }));
-  return structuredClone({
-    active: true as const,
-    nowIso: nowDate.toISOString(),
-    order: { id: order.id, orderNumber: order.orderNumber, eventName: event.name },
-    rows,
-    summary: summarize(rows),
-    rules: effectiveRules(queue.rules),
-    pacing: {
-      block: sendBlock(queue.clientPace, dailySent, queue.rules, nowDate, unlocked),
-      pace: queue.clientPace,
-      dailySent,
-      dailyLimit: effectiveRules(queue.rules).dailyLimit,
-      dailyWarning: dailyWarning(dailySent, queue.rules),
-    },
-    warnings: scheduleWarnings(nowDate, event.startsAt, event.timezone),
+  return serverView(() => {
+    const d = db();
+    const order = ownedOrder(clientId, orderId);
+    if (!order?.eventId) return null;
+    const queue = queueOf(order.eventId);
+    const event = d.events.find((e) => e.id === order.eventId)!;
+    if (!queue || !queue.clientSelfSend) return structuredClone({ active: false as const, order: { id: order.id, orderNumber: order.orderNumber, eventName: event.name } });
+    const key = clientKeyOf(event, order);
+    const nowDate = new Date();
+    const dailySent = dailySentCount(key, event.timezone, nowDate);
+    const unlocked = dailyUnlocked(key, event.timezone, nowDate);
+    const raw = recipientsOf(queue.id).filter((r) => r.assignedTo === "client");
+    const rows = queueOrder(raw.map((r) => rowView(r, event, order, new Set()))).map((r) => ({ ...r, sentBy: r.sender === "client" ? "Anda" : r.sentBy }));
+    return structuredClone({
+      active: true as const,
+      nowIso: nowDate.toISOString(),
+      order: { id: order.id, orderNumber: order.orderNumber, eventName: event.name },
+      rows,
+      summary: summarize(rows),
+      rules: effectiveRules(queue.rules),
+      pacing: {
+        block: sendBlock(queue.clientPace, dailySent, queue.rules, nowDate, unlocked),
+        pace: queue.clientPace,
+        dailySent,
+        dailyLimit: effectiveRules(queue.rules).dailyLimit,
+        dailyWarning: dailyWarning(dailySent, queue.rules),
+      },
+      warnings: scheduleWarnings(nowDate, event.startsAt, event.timezone),
+    });
   });
 }
 
@@ -379,11 +398,12 @@ function waTextSampleFor(order: Order) {
 
 /** A21: teks undangan bawaan (aktif & nonaktif). */
 export async function listMessageTemplates() {
-  await connection();
-  const d = db();
-  return structuredClone(
-    [...d.messageTemplates]
-      .sort((a, z) => a.sortOrder - z.sortOrder)
-      .map((t) => ({ ...t, usedBy: d.orders.filter((o) => o.wa.templateId === t.id).length, sample: renderMessage(t.body, SAMPLE_VARS, t.id) })),
-  );
+  return adminView(() => {
+    const d = db();
+    return structuredClone(
+      [...d.messageTemplates]
+        .sort((a, z) => a.sortOrder - z.sortOrder)
+        .map((t) => ({ ...t, usedBy: d.orders.filter((o) => o.wa.templateId === t.id).length, sample: renderMessage(t.body, SAMPLE_VARS, t.id) })),
+    );
+  });
 }

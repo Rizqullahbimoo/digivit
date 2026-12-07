@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth";
 import { addEventMusic } from "@/lib/data/invitation-music";
 import { MUSIC_MAX_BYTES, validateAudioUpload } from "@/lib/domain/audio";
+import { adminUnit } from "@/lib/data/unit";
 
 /**
  * Unggah musik latar (admin). Lewat route handler, bukan server action, karena file lagu bisa
@@ -22,7 +23,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/admin/acara/[id
   const bytes = new Uint8Array(await file.arrayBuffer());
   const check = validateAudioUpload(file.size, bytes);
   if (!check.ok) return Response.json({ ok: false, message: check.error }, { status: 400 });
-  const r = addEventMusic(id, { title: String(form.get("title") ?? ""), fileName: file.name, kind: check.kind, bytes }, admin.name);
+  const r = await adminUnit(admin, () => addEventMusic(id, { title: String(form.get("title") ?? ""), fileName: file.name, kind: check.kind, bytes }, admin.name));
   if (!r.ok) return Response.json({ ok: false, message: r.reason }, { status: 400 });
   return Response.json({ ok: true, message: "Musik diunggah.", data: r.data });
 }

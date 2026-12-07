@@ -10,6 +10,7 @@ import { ownedOrder } from "@/lib/data/client-portal";
 import { db } from "@/lib/data/mock-db";
 import { formatRupiah } from "@/lib/format";
 import { getSimulationGateway } from "@/lib/payments/gateway";
+import { readAs, SERVICE_READER } from "@/lib/data/unit";
 
 export const metadata: Metadata = { title: "Simulasi Payment Gateway (DEMO)" };
 
@@ -22,11 +23,15 @@ export default async function GatewaySimulationPage({ params }: PageProps<"/klie
   const id = decodeURIComponent(gid);
   const me = await requireClient(`/klien/bayar/simulasi/${gid}`);
   if (!getSimulationGateway()) notFound();
-  const d = db();
-  const tx = d.gatewayTransactions.find((x) => x.id === id);
-  const p = tx ? d.payments.find((x) => x.id === tx.paymentId) : null;
-  const order = p ? ownedOrder(me.id, p.orderId) : null;
-  if (!tx || !p || !order) notFound();
+  const found = await readAs(SERVICE_READER, () => {
+    const d = db();
+    const tx = d.gatewayTransactions.find((x) => x.id === id);
+    const p = tx ? d.payments.find((x) => x.id === tx.paymentId) : null;
+    const order = p ? ownedOrder(me.id, p.orderId) : null;
+    return tx && p && order ? { tx, p, order } : null;
+  });
+  if (!found) notFound();
+  const { tx, p, order } = found;
 
   return (
     <ClientPage narrow>

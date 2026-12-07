@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { applySyncOps } from "@/lib/data/checkins";
+import { applySyncOps, findUsherByToken } from "@/lib/data/checkins";
 import { getUsherSession } from "@/lib/usher-session";
 import { MAX_OPS_PER_SYNC, MAX_SYNC_BODY_BYTES, type SyncResponse, type UsherApiError } from "@/lib/usher/protocol";
+import { serviceUnit } from "@/lib/data/unit";
 
 const str = (max: number) => z.string().max(max);
 const base = { ref: str(64).min(8), deviceId: str(64) };
@@ -43,7 +44,13 @@ export async function POST(req: Request, ctx: RouteContext<"/u/[token]/api/sync"
   const parsed = bodySchema.safeParse(json);
   if (!parsed.success) return fail(400, { error: "bad_request", message: "Format data tidak dikenali." });
 
-  const results = applySyncOps(s.usher, s.event, parsed.data.ops);
+  // Usher & acara dicari ulang di dalam unit tulis (data terbaru transaksi ini).
+  const ops = parsed.data.ops;
+  const results = await serviceUnit(() => {
+    const current = findUsherByToken(token);
+    if (!current) return [];
+    return applySyncOps(current.usher, current.event, ops);
+  });
   const body: SyncResponse = { results, serverTime: new Date().toISOString() };
   return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 }

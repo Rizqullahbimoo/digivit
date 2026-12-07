@@ -6,6 +6,7 @@ import { formatDate, formatRupiah, formatTime } from "@/lib/format";
 import { db } from "./mock-db";
 import { getPublicVendorSettings } from "./vendor-store";
 import { GRAY, LogoPdf } from "./report-pdf";
+import { readAs, SERVICE_READER } from "./unit";
 
 /**
  * Invoice DP / pelunasan (skill invoice-pdf, PRD 4.4). Isi dibaca dari invoice yang sudah
@@ -32,12 +33,18 @@ const s = StyleSheet.create({
 
 const STATUS = { unpaid: { label: "BELUM DIBAYAR", color: "#B45309" }, paid: { label: "LUNAS", color: "#15803D" }, void: { label: "DIBATALKAN (VOID)", color: GRAY[600] } } as const;
 
+/** Dibaca server; pemanggil memeriksa akses (admin, atau klien pemilik lewat orderClientId). */
 export async function renderInvoicePdf(invoiceId: string) {
-  const d = db();
-  const inv = d.invoices.find((i) => i.id === invoiceId);
-  if (!inv) return null;
-  const order = d.orders.find((o) => o.id === inv.orderId)!;
-  const client = d.clients.find((c) => c.id === order.clientId)!;
+  const found = await readAs(SERVICE_READER, () => {
+    const d = db();
+    const inv = d.invoices.find((i) => i.id === invoiceId);
+    if (!inv) return null;
+    const order = d.orders.find((o) => o.id === inv.orderId)!;
+    const client = d.clients.find((c) => c.id === order.clientId)!;
+    return structuredClone({ inv, order, client });
+  });
+  if (!found) return null;
+  const { inv, order, client } = found;
   const vendor = await getPublicVendorSettings();
   const tz = order.eventDetails.timezone;
   const date = (iso: string) => formatDate(new Date(iso), tz);

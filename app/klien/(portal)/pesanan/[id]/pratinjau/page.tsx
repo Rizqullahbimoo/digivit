@@ -16,11 +16,12 @@ import { previewRevisionsLeft } from "@/lib/domain/client-portal";
 import { waMeLink } from "@/lib/domain/phone";
 import { getTemplate, TEMPLATE_CATEGORY_LABEL } from "@/lib/domain/templates";
 import { formatDate, formatTime } from "@/lib/format";
+import { readAs, SERVICE_READER } from "@/lib/data/unit";
 
 export const metadata: Metadata = { title: "Pratinjau Undangan" };
 
-function clientMusic(musicId: string | null) {
-  const m = musicMeta(musicId);
+async function clientMusic(musicId: string | null) {
+  const m = await readAs(SERVICE_READER, () => musicMeta(musicId));
   return m ? { ...m, src: `/klien/musik/${m.id}` } : null;
 }
 
@@ -59,7 +60,7 @@ export default async function ClientPreviewPage({ params }: PageProps<"/klien/pe
               event: { ...order.eventDetails, clientName: me.name },
               rsvpDeadline: invitation.rsvpDeadline,
               photoUrl: (pid) => `/klien/foto/${pid}`,
-              musicFile: clientMusic(invitation.content.musicId),
+              musicFile: await clientMusic(invitation.content.musicId),
               guest: { name: "Bapak/Ibu Contoh Tamu", code: "", maxCompanions: 1 },
               qr: { svg: await guestQrSvg("contohdemo23"), pngUrl: null, demo: true },
             })}

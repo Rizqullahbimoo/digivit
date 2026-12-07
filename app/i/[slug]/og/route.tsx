@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { invitationOgInfo } from "@/lib/data/invitation-repo";
 import { TEMPLATES } from "@/lib/domain/templates";
+import { readAs, SERVICE_READER } from "@/lib/data/unit";
 
 /**
  * Gambar pratinjau link (Open Graph) untuk WhatsApp, dipakai /i/[slug] dan /g/[kode].
@@ -8,7 +9,7 @@ import { TEMPLATES } from "@/lib/domain/templates";
  */
 export async function GET(_req: Request, ctx: RouteContext<"/i/[slug]/og">) {
   const { slug } = await ctx.params;
-  const og = invitationOgInfo(slug);
+  const og = await readAs(SERVICE_READER, () => invitationOgInfo(slug));
   if (!og) return new Response(null, { status: 404 });
   const t = TEMPLATES.find((x) => x.id === og.templateId);
   const p = t?.palettes.find((x) => x.id === og.paletteId) ?? t?.palettes[0];

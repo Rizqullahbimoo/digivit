@@ -5,6 +5,7 @@ import { findEventByWalkinToken, recordWalkin } from "@/lib/data/checkins";
 import { selfWalkinOpen } from "@/lib/domain/checkin";
 import { RateLimiter } from "@/lib/domain/rate-limit";
 import type { WalkinDraft } from "@/lib/domain/walkin";
+import { readAs, serviceUnit, SERVICE_READER } from "@/lib/data/unit";
 
 /**
  * Proteksi spam form publik (PRD F-FRM-05): 10 kiriman per IP per 10 menit (kiosk: 120, karena
@@ -22,7 +23,7 @@ export async function submitSelfWalkin(input: { token: string; ref: string; data
   if (typeof input?.token !== "string" || typeof input.ref !== "string" || input.ref.length < 8 || input.ref.length > 64) {
     return { ok: false, message: "Form tidak valid. Muat ulang halaman." };
   }
-  const event = findEventByWalkinToken(input.token);
+  const event = await readAs(SERVICE_READER, () => findEventByWalkinToken(input.token));
   if (!event || !selfWalkinOpen(event)) return { ok: false, message: "Form tamu untuk acara ini sedang tidak aktif." };
 
   // Honeypot: bot mengisi kolom tersembunyi → pura-pura berhasil, tidak disimpan.
@@ -34,12 +35,17 @@ export async function submitSelfWalkin(input: { token: string; ref: string; data
     return { ok: false, message: "Terlalu banyak kiriman dari perangkat ini. Silakan lapor ke meja tamu." };
   }
 
-  const r = recordWalkin(event, input.data, {
-    ref: input.ref,
-    at: new Date().toISOString(),
-    offline: false,
-    actor: { usher: null, deviceId: input.kiosk ? "kiosk" : "form-mandiri" },
-    serverNow: new Date(),
+  // Acara dicari ulang di dalam unit tulis (data terbaru transaksi ini).
+  const r = await serviceUnit(() => {
+    const current = findEventByWalkinToken(input.token);
+    if (!current) return { ok: false as const, message: "Form tamu untuk acara ini sedang tidak aktif." };
+    return recordWalkin(current, input.data, {
+      ref: input.ref,
+      at: new Date().toISOString(),
+      offline: false,
+      actor: { usher: null, deviceId: input.kiosk ? "kiosk" : "form-mandiri" },
+      serverNow: new Date(),
+    });
   });
   if (!r.ok) return { ok: false, message: r.message, fieldErrors: r.fieldErrors };
   return { ok: true, name: r.guest.name, at: r.checkin.checkedInAt };

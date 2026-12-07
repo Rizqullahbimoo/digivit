@@ -4,14 +4,14 @@ import { formatPhone } from "@/lib/domain/phone";
 import { formatDate, formatTime } from "@/lib/format";
 import { DELIVERY_STATUS, RSVP_STATUS } from "@/lib/status";
 import { buildGuestWorkbook, type ExportRow } from "./excel";
-import { buildGuestRows, getEventBundle } from "./repo";
+import { buildGuestRows, getEventBundleForVerifiedAccess } from "./repo";
 
 /**
  * Unduh laporan kehadiran untuk klien (portal & link /c). Pemanggil WAJIB sudah memastikan
  * hasil tidak ditahan (lunas) dan klien berhak mengunduh. `hideContact` menyembunyikan HP/email.
  */
 export async function attendanceExportResponse(eventId: string, format: string, hideContact: boolean) {
-  const b = await getEventBundle(eventId);
+  const b = await getEventBundleForVerifiedAccess(eventId);
   if (!b) return new Response("Acara tidak ditemukan.", { status: 404 });
   const e = b.event;
   const rows = buildGuestRows(b).sort((a, z) => a.name.localeCompare(z.name, "id"));

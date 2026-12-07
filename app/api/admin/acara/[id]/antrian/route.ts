@@ -6,6 +6,7 @@ import { audit } from "@/lib/data/mutations";
 import { FAIL_REASONS } from "@/lib/domain/send-queue";
 import { formatDate, formatTime } from "@/lib/format";
 import { DELIVERY_STATUS } from "@/lib/status";
+import { adminUnit } from "@/lib/data/unit";
 
 /** F-WAQ-24: ekspor status Antrian Kirim (?format=xlsx|csv). Tercatat di log aktivitas. */
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/admin/acara/[id]/antrian">) {
@@ -31,7 +32,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/admin/acara/
     r.batchNo ?? "",
     r.status === "sent" ? (r.opened.opened ? "Ya" : "Belum") : "",
   ]);
-  audit({ eventId: id, actor: admin.name, action: "send_queue_exported", summary: `Status Antrian Kirim diekspor (${format.toUpperCase()}, ${rows.length} baris).` });
+  await adminUnit(admin, () => audit({ eventId: id, actor: admin.name, action: "send_queue_exported", summary: `Status Antrian Kirim diekspor (${format.toUpperCase()}, ${rows.length} baris).` }));
   const base = `Antrian-Kirim-${board.event.name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 50)}`;
   const headers = { "Cache-Control": "no-store" };
 

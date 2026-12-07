@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { getClientSession } from "@/lib/client-session";
 import * as sq from "@/lib/data/send-queue";
+import { adminUnit, serviceUnit } from "@/lib/data/unit";
 import { RULE_LIMITS, SALUTATIONS } from "@/lib/domain/send-queue";
 import type { ActionResult, FailReason } from "@/lib/domain/types";
 
@@ -46,21 +47,21 @@ export async function saveTemplateAction(input: { id?: string; title: string; bo
   const admin = await requireAdmin();
   const p = z.object({ id: id.optional(), title: z.string().max(80), body: text, active: z.boolean() }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.saveMessageTemplate(p.data, admin.name), "Teks bawaan disimpan.");
+  return done(await adminUnit(admin, () => sq.saveMessageTemplate(p.data, admin.name)), "Teks bawaan disimpan.");
 }
 
 export async function reviewWaTextAction(input: { orderId: string; decision: "approve" | "request_changes"; note: string; text: string | null }) {
   const admin = await requireAdmin();
   const p = z.object({ orderId: id, decision: z.enum(["approve", "request_changes"]), note: reason, text: text.nullable() }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.reviewWaText(p.data.orderId, p.data.decision, p.data.note, p.data.text, admin.name), p.data.decision === "approve" ? "Teks disetujui dan dikunci." : "Permintaan perubahan dikirim ke klien.");
+  return done(await adminUnit(admin, () => sq.reviewWaText(p.data.orderId, p.data.decision, p.data.note, p.data.text, admin.name)), p.data.decision === "approve" ? "Teks disetujui dan dikunci." : "Permintaan perubahan dikirim ke klien.");
 }
 
 export async function editLockedTextAction(input: { eventId: string; kind: "invitation" | "reminder"; text: string; reason: string }) {
   const admin = await requireAdmin();
   const p = z.object({ eventId: id, kind: z.enum(["invitation", "reminder"]), text, reason }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.editLockedText(p.data.eventId, p.data.kind, p.data.text, p.data.reason, admin.name), "Teks diubah. Berlaku untuk pesan yang belum terkirim.");
+  return done(await adminUnit(admin, () => sq.editLockedText(p.data.eventId, p.data.kind, p.data.text, p.data.reason, admin.name)), "Teks diubah. Berlaku untuk pesan yang belum terkirim.");
 }
 
 export async function createQueueAction(input: { eventId: string; selection: sq.QueueSelection; salutationByCategory: Record<string, string> }) {
@@ -73,7 +74,7 @@ export async function createQueueAction(input: { eventId: string; selection: sq.
     })
     .safeParse(input);
   if (!p.success) return invalid(p.error);
-  const r = sq.createOrExtendQueue(p.data.eventId, p.data.selection, p.data.salutationByCategory, admin.name);
+  const r = await adminUnit(admin, () => sq.createOrExtendQueue(p.data.eventId, p.data.selection, p.data.salutationByCategory, admin.name));
   return done(r, r.ok ? `${r.data!.added} tamu masuk antrian${r.data!.needsFix ? `, ${r.data!.needsFix} perlu perbaikan nomor` : ""}.` : "");
 }
 
@@ -88,7 +89,7 @@ export async function updateRulesAction(input: { eventId: string; rules: unknown
     })
     .safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.updateRules(p.data.eventId, p.data.rules, admin.name), "Aturan kirim disimpan.");
+  return done(await adminUnit(admin, () => sq.updateRules(p.data.eventId, p.data.rules, admin.name)), "Aturan kirim disimpan.");
 }
 
 /** Kirim: TIDAK refresh agar tab WhatsApp yang sudah dibuka tidak terganggu; polling papan memperbarui. */
@@ -96,14 +97,14 @@ export async function claimAction(input: { eventId: string; recipientId: string;
   const admin = await requireAdmin();
   const p = z.object({ eventId: id, recipientId: id, tabId, mode: z.enum(["web", "mobile"]) }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.claimForTeam(p.data.eventId, p.data.recipientId, admin.name, p.data.tabId, p.data.mode), "Chat WhatsApp dibuka. Tekan kirim di WhatsApp, lalu konfirmasi.", false);
+  return done(await adminUnit(admin, () => sq.claimForTeam(p.data.eventId, p.data.recipientId, admin.name, p.data.tabId, p.data.mode)), "Chat WhatsApp dibuka. Tekan kirim di WhatsApp, lalu konfirmasi.", false);
 }
 
 export async function confirmAction(input: { eventId: string; recipientId: string; tabId: string; outcome: "sent" | "failed"; reason: FailReason | null; note: string }) {
   const admin = await requireAdmin();
   const p = z.object({ eventId: id, recipientId: id, tabId, outcome, reason: z.enum(FAIL).nullable(), note: reason }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  const r = sq.confirmForTeam(p.data.eventId, p.data.recipientId, p.data.outcome, p.data.reason, p.data.note, admin.name, p.data.tabId);
+  const r = await adminUnit(admin, () => sq.confirmForTeam(p.data.eventId, p.data.recipientId, p.data.outcome, p.data.reason, p.data.note, admin.name, p.data.tabId));
   return done(r, r.ok && r.data?.paused ? "Sesi dijeda: gagal beruntun. Periksa sebelum melanjutkan." : p.data.outcome === "sent" ? "Ditandai Terkirim." : "Ditandai Gagal.");
 }
 
@@ -111,28 +112,28 @@ export async function resumeSessionAction(input: { eventId: string; note: string
   const admin = await requireAdmin();
   const p = z.object({ eventId: id, note: reason }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.resumeSession(p.data.eventId, p.data.note, admin.name), "Sesi dilanjutkan.");
+  return done(await adminUnit(admin, () => sq.resumeSession(p.data.eventId, p.data.note, admin.name)), "Sesi dilanjutkan.");
 }
 
 export async function unlockDailyAction(input: { eventId: string; reason: string }) {
   const admin = await requireAdmin();
   const p = z.object({ eventId: id, reason }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.unlockDailyLimit(p.data.eventId, p.data.reason, admin.name), "Batas harian dibuka untuk hari ini (tercatat).");
+  return done(await adminUnit(admin, () => sq.unlockDailyLimit(p.data.eventId, p.data.reason, admin.name)), "Batas harian dibuka untuk hari ini (tercatat).");
 }
 
 export async function scheduleSessionAction(input: { eventId: string; scheduledAt: string; deviceLabel: string }) {
   const admin = await requireAdmin();
   const p = z.object({ eventId: id, scheduledAt: z.iso.datetime(), deviceLabel: z.string().max(60) }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.scheduleSession(p.data.eventId, p.data.scheduledAt, p.data.deviceLabel, admin.name), "Sesi dijadwalkan.");
+  return done(await adminUnit(admin, () => sq.scheduleSession(p.data.eventId, p.data.scheduledAt, p.data.deviceLabel, admin.name)), "Sesi dijadwalkan.");
 }
 
 export async function startSessionAction(input: { eventId: string; deviceLabel: string; linkedConfirmed: boolean }) {
   const admin = await requireAdmin();
   const p = z.object({ eventId: id, deviceLabel: z.string().max(60), linkedConfirmed: z.literal(true, { error: "Pastikan WhatsApp klien sudah tertaut." }) }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.startSession(p.data.eventId, p.data.deviceLabel, admin.name), "Sesi kirim dimulai.");
+  return done(await adminUnit(admin, () => sq.startSession(p.data.eventId, p.data.deviceLabel, admin.name)), "Sesi kirim dimulai.");
 }
 
 export async function endSessionAction(input: { eventId: string; loggedOut: boolean; clientConfirmed: boolean; profileCleaned: boolean }) {
@@ -140,14 +141,14 @@ export async function endSessionAction(input: { eventId: string; loggedOut: bool
   const p = z.object({ eventId: id, loggedOut: z.boolean(), clientConfirmed: z.boolean(), profileCleaned: z.boolean() }).safeParse(input);
   if (!p.success) return invalid(p.error);
   const { eventId, ...checklist } = p.data;
-  return done(sq.endSession(eventId, checklist, admin.name), "Sesi diakhiri. Logout WhatsApp Web tercatat.");
+  return done(await adminUnit(admin, () => sq.endSession(eventId, checklist, admin.name)), "Sesi diakhiri. Logout WhatsApp Web tercatat.");
 }
 
 export async function resendAction(input: { eventId: string; recipientIds: string[]; kind: "invitation" | "reminder" }) {
   const admin = await requireAdmin();
   const p = z.object({ eventId: id, recipientIds: ids, kind: z.enum(["invitation", "reminder"]) }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  const r = sq.resendRecipients(p.data.eventId, p.data.recipientIds, p.data.kind, admin.name);
+  const r = await adminUnit(admin, () => sq.resendRecipients(p.data.eventId, p.data.recipientIds, p.data.kind, admin.name));
   return done(r, r.ok ? `${r.data!.count} tamu masuk lagi ke antrian.` : "");
 }
 
@@ -155,43 +156,43 @@ export async function correctPhoneAction(input: { eventId: string; recipientId: 
   const admin = await requireAdmin();
   const p = z.object({ eventId: id, recipientId: id, phone: z.string().max(30) }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.correctPhone(p.data.eventId, p.data.recipientId, p.data.phone, admin.name), "Nomor dikoreksi. Tamu masuk lagi ke antrian.");
+  return done(await adminUnit(admin, () => sq.correctPhone(p.data.eventId, p.data.recipientId, p.data.phone, admin.name)), "Nomor dikoreksi. Tamu masuk lagi ke antrian.");
 }
 
 export async function requestCorrectionAction(input: { eventId: string; recipientIds: string[] }) {
   const admin = await requireAdmin();
   const p = z.object({ eventId: id, recipientIds: ids }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  const r = sq.requestCorrection(p.data.eventId, p.data.recipientIds, admin.name);
+  const r = await adminUnit(admin, () => sq.requestCorrection(p.data.eventId, p.data.recipientIds, admin.name));
   return done(r, r.ok ? `Klien diminta mengoreksi ${r.data!.count} nomor.` : "");
 }
 
 export async function setSalutationAction(input: { eventId: string; recipientId: string; salutation: string }) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const p = z.object({ eventId: id, recipientId: id, salutation }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.setSalutation(p.data.eventId, p.data.recipientId, p.data.salutation || null), "Sapaan disimpan.");
+  return done(await adminUnit(admin, () => sq.setSalutation(p.data.eventId, p.data.recipientId, p.data.salutation || null)), "Sapaan disimpan.");
 }
 
 export async function mergeAction(input: { eventId: string; recipientIds: string[] }) {
   const admin = await requireAdmin();
   const p = z.object({ eventId: id, recipientIds: ids }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.mergeRecipients(p.data.eventId, p.data.recipientIds, admin.name), "Digabung menjadi satu pesan.");
+  return done(await adminUnit(admin, () => sq.mergeRecipients(p.data.eventId, p.data.recipientIds, admin.name)), "Digabung menjadi satu pesan.");
 }
 
 export async function splitAction(input: { eventId: string; recipientId: string }) {
   const admin = await requireAdmin();
   const p = z.object({ eventId: id, recipientId: id }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.splitRecipient(p.data.eventId, p.data.recipientId, admin.name), "Pesan gabungan dipisah.");
+  return done(await adminUnit(admin, () => sq.splitRecipient(p.data.eventId, p.data.recipientId, admin.name)), "Pesan gabungan dipisah.");
 }
 
 export async function assignAction(input: { eventId: string; recipientIds: string[] | "all_unsent"; to: "team" | "client" }) {
   const admin = await requireAdmin();
   const p = z.object({ eventId: id, recipientIds: z.union([ids, z.literal("all_unsent")]), to: z.enum(["team", "client"]) }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  const r = sq.assignRecipients(p.data.eventId, p.data.recipientIds, p.data.to, admin.name);
+  const r = await adminUnit(admin, () => sq.assignRecipients(p.data.eventId, p.data.recipientIds, p.data.to, admin.name));
   return done(r, r.ok ? `${r.data!.count} tamu dipindahkan ke ${p.data.to === "client" ? "klien" : "tim"}.` : "");
 }
 
@@ -199,14 +200,14 @@ export async function markDistributedAction(input: { eventId: string }) {
   const admin = await requireAdmin();
   const p = z.object({ eventId: id }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.markDistributed(p.data.eventId, admin.name), "Pesanan ditandai Disebar.");
+  return done(await adminUnit(admin, () => sq.markDistributed(p.data.eventId, admin.name)), "Pesanan ditandai Disebar.");
 }
 
 export async function setNoticeOpeningAction(input: { eventId: string; opening: string }) {
   const admin = await requireAdmin();
   const p = z.object({ eventId: id, opening: z.enum(["neutral", "islami", "formal"]) }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.setNoticeOpening(p.data.eventId, p.data.opening, admin.name), "Pembuka pemberitahuan awal disimpan.");
+  return done(await adminUnit(admin, () => sq.setNoticeOpening(p.data.eventId, p.data.opening, admin.name)), "Pembuka pemberitahuan awal disimpan.");
 }
 
 export async function recordWaClauseAction(input: { orderId: string; via: string; agreedOn: string; note: string }) {
@@ -220,7 +221,7 @@ export async function recordWaClauseAction(input: { orderId: string; via: string
     })
     .safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.recordWaClause(p.data.orderId, { via: p.data.via, agreedOn: p.data.agreedOn, note: p.data.note }, admin.name), "Persetujuan klausul dicatat.");
+  return done(await adminUnit(admin, () => sq.recordWaClause(p.data.orderId, { via: p.data.via, agreedOn: p.data.agreedOn, note: p.data.note }, admin.name)), "Persetujuan klausul dicatat.");
 }
 
 /* ================================ Klien ================================ */
@@ -230,7 +231,7 @@ export async function clientSaveWaTextAction(input: { orderId: string; templateI
   if (!c) return SESSION_ENDED;
   const p = z.object({ orderId: id, templateId: id.nullable(), text, submit: z.boolean() }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.clientSaveWaText(c.id, p.data.orderId, p.data), p.data.submit ? "Teks dikirim ke admin untuk disetujui." : "Draf teks disimpan.");
+  return done(await serviceUnit(() => sq.clientSaveWaText(c.id, p.data.orderId, p.data)), p.data.submit ? "Teks dikirim ke admin untuk disetujui." : "Draf teks disimpan.");
 }
 
 export async function clientClaimAction(input: { orderId: string; recipientId: string; tabId: string }) {
@@ -238,7 +239,7 @@ export async function clientClaimAction(input: { orderId: string; recipientId: s
   if (!c) return SESSION_ENDED;
   const p = z.object({ orderId: id, recipientId: id, tabId }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.claimForClient(c.id, p.data.orderId, p.data.recipientId, p.data.tabId), "WhatsApp dibuka. Tekan kirim, lalu kembali untuk konfirmasi.", false);
+  return done(await serviceUnit(() => sq.claimForClient(c.id, p.data.orderId, p.data.recipientId, p.data.tabId)), "WhatsApp dibuka. Tekan kirim, lalu kembali untuk konfirmasi.", false);
 }
 
 export async function clientConfirmAction(input: { orderId: string; recipientId: string; tabId: string; outcome: "sent" | "failed"; reason: FailReason | null; note: string }) {
@@ -246,7 +247,7 @@ export async function clientConfirmAction(input: { orderId: string; recipientId:
   if (!c) return SESSION_ENDED;
   const p = z.object({ orderId: id, recipientId: id, tabId, outcome, reason: z.enum(FAIL).nullable(), note: reason }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  const r = sq.confirmForClient(c.id, p.data.orderId, p.data.recipientId, p.data.outcome, p.data.reason, p.data.note, p.data.tabId);
+  const r = await serviceUnit(() => sq.confirmForClient(c.id, p.data.orderId, p.data.recipientId, p.data.outcome, p.data.reason, p.data.note, p.data.tabId));
   return done(r, r.ok && r.data?.paused ? "Pengiriman dijeda: beberapa pesan gagal berturut-turut." : p.data.outcome === "sent" ? "Ditandai Terkirim." : "Ditandai Gagal.");
 }
 
@@ -255,7 +256,7 @@ export async function clientResumeAction(input: { orderId: string }) {
   if (!c) return SESSION_ENDED;
   const p = z.object({ orderId: id }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.clientResume(c.id, p.data.orderId), "Pengiriman dilanjutkan.");
+  return done(await serviceUnit(() => sq.clientResume(c.id, p.data.orderId)), "Pengiriman dilanjutkan.");
 }
 
 export async function clientCorrectPhoneAction(input: { orderId: string; recipientId: string; phone: string }) {
@@ -263,5 +264,5 @@ export async function clientCorrectPhoneAction(input: { orderId: string; recipie
   if (!c) return SESSION_ENDED;
   const p = z.object({ orderId: id, recipientId: id, phone: z.string().max(30) }).safeParse(input);
   if (!p.success) return invalid(p.error);
-  return done(sq.clientCorrectPhone(c.id, p.data.orderId, p.data.recipientId, p.data.phone), "Nomor diperbarui. Tim kami akan mengirim ulang.");
+  return done(await serviceUnit(() => sq.clientCorrectPhone(c.id, p.data.orderId, p.data.recipientId, p.data.phone)), "Nomor diperbarui. Tim kami akan mengirim ulang.");
 }

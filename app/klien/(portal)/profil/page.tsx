@@ -5,12 +5,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireClient } from "@/lib/client-session";
 import { getClient } from "@/lib/data/client-portal";
 import { formatPhone } from "@/lib/domain/phone";
+import { readAs, SERVICE_READER } from "@/lib/data/unit";
 
 export const metadata: Metadata = { title: "Profil" };
 
 export default async function ProfilePage() {
   const me = await requireClient("/klien/profil");
-  const c = getClient(me.id)!;
+  const c = (await readAs(SERVICE_READER, () => getClient(me.id)))!;
   return (
     <ClientPage narrow>
       <ClientHeader title="Profil" description="Data pemesan dan keamanan akun." />

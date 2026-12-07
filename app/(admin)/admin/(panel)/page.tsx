@@ -9,6 +9,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Banner } from "@/components/ui/state";
 import { getDashboard } from "@/lib/data/repo";
 import { listOverdueSessions } from "@/lib/data/send-queue-repo";
+import { readAs } from "@/lib/data/unit";
+import { requireAdmin } from "@/lib/auth";
 import { SESSION_MAX_HOURS } from "@/lib/domain/send-queue";
 import { daysUntil, hLabel } from "@/lib/domain/dates";
 import { formatDate, formatRupiah, formatTime } from "@/lib/format";
@@ -20,7 +22,7 @@ const ACTOR_LABEL = { admin: "Admin", klien: "Klien", sistem: "Sistem" } as cons
 
 export default async function DashboardPage() {
   const d = await getDashboard();
-  const overdueSessions = listOverdueSessions();
+  const overdueSessions = await readAs(await requireAdmin(), () => listOverdueSessions());
   const t = d.totals;
   const attentionCount = d.attention.newOrders.length + d.attention.paymentsToVerify.length + d.attention.unpaidNearEvent.length + d.attention.dpToReview.length;
 

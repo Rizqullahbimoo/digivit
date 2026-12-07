@@ -9,6 +9,8 @@ import { requireAdmin } from "@/lib/auth";
 import * as m from "@/lib/data/mutations";
 import * as store from "@/lib/data/vendor-store";
 import { db } from "@/lib/data/mock-db";
+import { adminUnit, readAs } from "@/lib/data/unit";
+import { supabaseStoreEnabled } from "@/lib/db";
 import { fromLocalInput } from "@/lib/domain/dates";
 import { validateGuestRows, type GuestRowInput, type ValidatedRow } from "@/lib/domain/guests";
 import type { AdminOrderAction } from "@/lib/domain/orders";
@@ -66,7 +68,7 @@ export async function orderAction(input: { orderId: string; action: AdminOrderAc
     .safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
   const { orderId, action, note, stoppedBy } = parsed.data;
-  return done(m.applyOrderAction(orderId, action, note, admin.name, stoppedBy), ACTION_MESSAGE[action]);
+  return done(await adminUnit(admin, () => m.applyOrderAction(orderId, action, note, admin.name, stoppedBy)), ACTION_MESSAGE[action]);
 }
 
 /** Keputusan DP pesanan yang ditolak/dibatalkan pihak Digivit (keputusan founder 2026-12-03). */
@@ -76,7 +78,7 @@ export async function resolveDp(input: { orderId: string; decision: "refund" | "
   if (!parsed.success) return invalid(parsed.error);
   const { orderId, decision, note } = parsed.data;
   return done(
-    m.resolveDp(orderId, decision, note, admin.name),
+    await adminUnit(admin, () => m.resolveDp(orderId, decision, note, admin.name)),
     decision === "refund" ? "DP dicatat dikembalikan penuh. Lakukan transfer ke klien di luar sistem." : "DP dicatat hangus.",
   );
 }
@@ -125,7 +127,7 @@ export async function createOrder(input: AdminOrderFormValues): Promise<Res<{ or
   const templateIds = new Set(TEMPLATES.map((t) => t.id as string));
   const pkg = await store.getActivePackage(v.packageId);
   return done(
-    m.createOrderByAdmin(
+    await adminUnit(admin, () => m.createOrderByAdmin(
       {
         client: {
           existingId: v.clientMode === "existing" ? v.clientId : null,
@@ -142,21 +144,21 @@ export async function createOrder(input: AdminOrderFormValues): Promise<Res<{ or
       },
       pkg,
       admin.name,
-    ),
+    )),
     "Pesanan dibuat. Tagihan dan invoice DP sudah terbit.",
   );
 }
 
 export async function markOrderSeen(orderId: string) {
-  await requireAdmin();
-  if (typeof orderId === "string") m.markOrderSeen(orderId);
+  const admin = await requireAdmin();
+  if (typeof orderId === "string") await adminUnit(admin, () => m.markOrderSeen(orderId));
 }
 
 export async function saveOrderNotes(orderId: string, notes: string): Promise<Res> {
   const admin = await requireAdmin();
   const parsed = z.string().max(2000, "Catatan maksimal 2.000 karakter.").safeParse(notes);
   if (!parsed.success) return invalid(parsed.error);
-  return done(m.saveOrderNotes(id.parse(orderId), parsed.data.trim(), admin.name), "Catatan internal disimpan.");
+  return done(await adminUnit(admin, () => m.saveOrderNotes(id.parse(orderId), parsed.data.trim(), admin.name)), "Catatan internal disimpan.");
 }
 
 /* =========================== Pembayaran =========================== */
@@ -169,7 +171,7 @@ export async function verifyPayment(input: { paymentId: string; decision: "appro
   if (!parsed.success) return invalid(parsed.error);
   const { paymentId, decision, reason } = parsed.data;
   return done(
-    m.verifyQrisPayment(paymentId, decision, reason, admin.name),
+    await adminUnit(admin, () => m.verifyQrisPayment(paymentId, decision, reason, admin.name)),
     decision === "approve" ? "Pembayaran diverifikasi." : "Bukti pembayaran ditolak. Klien diminta mengunggah ulang.",
   );
 }
@@ -223,7 +225,7 @@ export async function createEvent(values: EventFormValues): Promise<Res<{ eventI
   const admin = await requireAdmin();
   const parsed = eventSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
-  const ev = m.createEvent(toEventInput(parsed.data), admin.name);
+  const ev = await adminUnit(admin, () => m.createEvent(toEventInput(parsed.data), admin.name));
   refresh();
   return { ok: true, message: "Acara dibuat. Lanjutkan dengan menambahkan tamu.", data: { eventId: ev.id } };
 }
@@ -232,7 +234,7 @@ export async function updateEvent(eventId: string, values: EventFormValues): Pro
   const admin = await requireAdmin();
   const parsed = eventSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
-  return done(m.updateEvent(eventId, toEventInput(parsed.data), admin.name), "Perubahan acara disimpan.");
+  return done(await adminUnit(admin, () => m.updateEvent(eventId, toEventInput(parsed.data), admin.name)), "Perubahan acara disimpan.");
 }
 
 export async function setEventStatus(eventId: string, status: "draft" | "active" | "finished" | "archived"): Promise<Res> {
@@ -240,15 +242,15 @@ export async function setEventStatus(eventId: string, status: "draft" | "active"
   const parsed = z.object({ eventId: id, status: z.enum(["draft", "active", "finished", "archived"]) }).safeParse({ eventId, status });
   if (!parsed.success) return invalid(parsed.error);
   const label = { draft: "dikembalikan ke draf", active: "diaktifkan", finished: "ditandai selesai", archived: "diarsipkan" }[status];
-  return done(m.setEventStatus(eventId, status, admin.name), `Acara ${label}.`);
+  return done(await adminUnit(admin, () => m.setEventStatus(eventId, status, admin.name)), `Acara ${label}.`);
 }
 
 export async function deleteEvent(eventId: string, confirmName: string): Promise<Res> {
   const admin = await requireAdmin();
-  const ev = db().events.find((e) => e.id === eventId);
+  const ev = await readAs(admin, () => db().events.find((e) => e.id === eventId));
   if (!ev) return { ok: false, message: "Acara tidak ditemukan." };
   if (confirmName.trim() !== ev.name) return { ok: false, message: "Nama acara yang diketik tidak sama." };
-  return done(m.deleteEvent(eventId, admin.name), "Acara dihapus.");
+  return done(await adminUnit(admin, () => m.deleteEvent(eventId, admin.name)), "Acara dihapus.");
 }
 
 /* =========================== Tamu =========================== */
@@ -285,33 +287,33 @@ export async function addGuest(eventId: string, values: GuestFormValues): Promis
   const admin = await requireAdmin();
   const parsed = guestSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
-  return done(m.addGuest(eventId, toGuestInput(parsed.data), admin.name), "Tamu ditambahkan.");
+  return done(await adminUnit(admin, () => m.addGuest(eventId, toGuestInput(parsed.data), admin.name)), "Tamu ditambahkan.");
 }
 
 export async function updateGuest(guestId: string, values: GuestFormValues): Promise<Res> {
   const admin = await requireAdmin();
   const parsed = guestSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
-  return done(m.updateGuest(guestId, toGuestInput(parsed.data), admin.name), "Data tamu disimpan.");
+  return done(await adminUnit(admin, () => m.updateGuest(guestId, toGuestInput(parsed.data), admin.name)), "Data tamu disimpan.");
 }
 
 export async function deleteGuest(guestId: string): Promise<Res> {
   const admin = await requireAdmin();
-  return done(m.deleteGuest(id.parse(guestId), admin.name), "Tamu dihapus.");
+  return done(await adminUnit(admin, () => m.deleteGuest(id.parse(guestId), admin.name)), "Tamu dihapus.");
 }
 
 export async function regenerateGuestCode(guestId: string): Promise<Res<{ code: string }>> {
   const admin = await requireAdmin();
-  return done(m.regenerateGuestCode(id.parse(guestId), admin.name), "Kode baru dibuat. Link dan QR lama tidak berlaku lagi.");
+  return done(await adminUnit(admin, () => m.regenerateGuestCode(id.parse(guestId), admin.name)), "Kode baru dibuat. Link dan QR lama tidak berlaku lagi.");
 }
 
 export async function addCategory(eventId: string, name: string, color: CategoryColor): Promise<Res> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const parsed = z
     .object({ name: z.string().trim().min(2, "Nama kategori minimal 2 karakter.").max(40), color: z.enum(["navy", "gold", "success", "info", "warning", "neutral"]) })
     .safeParse({ name, color });
   if (!parsed.success) return invalid(parsed.error);
-  return done(m.addCategory(eventId, parsed.data.name, parsed.data.color), "Kategori ditambahkan.");
+  return done(await adminUnit(admin, () => m.addCategory(eventId, parsed.data.name, parsed.data.color)), "Kategori ditambahkan.");
 }
 
 const importRowSchema = z.object({
@@ -325,14 +327,17 @@ const importRowSchema = z.object({
 
 /** Langkah 1 impor: validasi di server terhadap data yang sudah ada (pratinjau, belum menyimpan). */
 export async function previewGuestImport(eventId: string, rows: GuestRowInput[]): Promise<Res<{ rows: ValidatedRow[] }>> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const parsed = z.array(importRowSchema).max(5000, "Maksimal 5.000 baris per impor.").safeParse(rows);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Isi file tidak bisa dibaca." };
-  const d = db();
-  const ev = d.events.find((e) => e.id === eventId);
-  if (!ev) return { ok: false, message: "Acara tidak ditemukan." };
-  const existing = d.guests.filter((g) => g.eventId === eventId);
-  const validated = validateGuestRows(parsed.data as GuestRowInput[], existing, ev.settings.defaultCompanions);
+  const validated = await readAs(admin, () => {
+    const d = db();
+    const ev = d.events.find((e) => e.id === eventId);
+    if (!ev) return null;
+    const existing = d.guests.filter((g) => g.eventId === eventId);
+    return validateGuestRows(parsed.data as GuestRowInput[], existing, ev.settings.defaultCompanions);
+  });
+  if (!validated) return { ok: false, message: "Acara tidak ditemukan." };
   return { ok: true, message: "Pratinjau siap.", data: { rows: validated } };
 }
 
@@ -355,7 +360,8 @@ export async function commitGuestImport(eventId: string, rows: GuestRowInput[]):
   const admin = await requireAdmin();
   const preview = await previewGuestImport(eventId, rows);
   if (!preview.ok || !preview.data) return { ok: false, message: preview.message };
-  const r = m.importGuests(eventId, preview.data.rows, admin.name);
+  const validRows = preview.data.rows;
+  const r = await adminUnit(admin, () => m.importGuests(eventId, validRows, admin.name));
   if (!r.ok) return { ok: false, message: r.reason };
   refresh();
   return { ok: true, message: `${r.data!.imported} tamu berhasil diimpor.`, data: r.data };
@@ -365,7 +371,7 @@ export async function commitGuestImport(eventId: string, rows: GuestRowInput[]):
 
 export async function cancelCheckin(checkinId: string): Promise<Res> {
   const admin = await requireAdmin();
-  return done(m.cancelCheckin(id.parse(checkinId), admin.name), "Check-in dibatalkan dan tercatat di log.");
+  return done(await adminUnit(admin, () => m.cancelCheckin(id.parse(checkinId), admin.name)), "Check-in dibatalkan dan tercatat di log.");
 }
 
 /* =========================== Akses =========================== */
@@ -374,7 +380,7 @@ export async function createUsherAccess(eventId: string, label: string): Promise
   const admin = await requireAdmin();
   const parsed = z.string().trim().min(2, "Isi nama perangkat/pos, mis. Pintu Utama.").max(60).safeParse(label);
   if (!parsed.success) return invalid(parsed.error);
-  const r = m.createUsherAccess(eventId, parsed.data, admin.name);
+  const r = await adminUnit(admin, () => m.createUsherAccess(eventId, parsed.data, admin.name));
   if (!r.ok) return { ok: false, message: r.reason };
   refresh();
   // PIN dikirim ke browser hanya sekali di respons ini; yang tersimpan hanya hash-nya.
@@ -383,19 +389,19 @@ export async function createUsherAccess(eventId: string, label: string): Promise
 
 export async function revokeUsherAccess(accessId: string): Promise<Res> {
   const admin = await requireAdmin();
-  return done(m.revokeUsherAccess(id.parse(accessId), admin.name), "Akses usher dicabut. Perangkat tidak bisa scan lagi.");
+  return done(await adminUnit(admin, () => m.revokeUsherAccess(id.parse(accessId), admin.name)), "Akses usher dicabut. Perangkat tidak bisa scan lagi.");
 }
 
 export async function createClientAccess(eventId: string): Promise<Res> {
   const admin = await requireAdmin();
-  return done(m.createClientAccess(id.parse(eventId), admin.name), "Link klien dibuat.");
+  return done(await adminUnit(admin, () => m.createClientAccess(id.parse(eventId), admin.name)), "Link klien dibuat.");
 }
 
 export async function updateClientAccess(accessId: string, patch: { canDownload?: boolean; hidePhone?: boolean; revoke?: boolean }): Promise<Res> {
   const admin = await requireAdmin();
   const parsed = z.object({ canDownload: z.boolean().optional(), hidePhone: z.boolean().optional(), revoke: z.boolean().optional() }).safeParse(patch);
   if (!parsed.success) return invalid(parsed.error);
-  return done(m.updateClientAccess(id.parse(accessId), parsed.data, admin.name), parsed.data.revoke ? "Link klien dicabut." : "Pengaturan link disimpan.");
+  return done(await adminUnit(admin, () => m.updateClientAccess(id.parse(accessId), parsed.data, admin.name)), parsed.data.revoke ? "Link klien dicabut." : "Pengaturan link disimpan.");
 }
 
 /* =========================== Undangan =========================== */
@@ -448,13 +454,13 @@ export async function saveInvitation(eventId: string, values: InvitationFormValu
   const perTemplate = TEMPLATE_SCHEMAS[v.templateId].schema.safeParse(content);
   if (!perTemplate.success) return invalid(perTemplate.error);
   return done(
-    m.saveInvitation(
+    await adminUnit(admin, () => m.saveInvitation(
       eventId,
       v.templateId as TemplateId,
       content,
       v.rsvpDeadlineLocal ? fromLocalInput(v.rsvpDeadlineLocal, v.timezone) : null,
       admin.name,
-    ),
+    )),
     "Isi undangan disimpan.",
   );
 }
@@ -462,12 +468,12 @@ export async function saveInvitation(eventId: string, values: InvitationFormValu
 /** Hapus file musik latar acara (undangan yang memakainya kembali tanpa musik). */
 export async function removeInvitationMusic(eventId: string, musicId: string): Promise<Res> {
   const admin = await requireAdmin();
-  return done(removeEventMusic(id.parse(eventId), String(musicId).slice(0, 60), admin.name), "File musik dihapus.");
+  return done(await adminUnit(admin, () => removeEventMusic(id.parse(eventId), String(musicId).slice(0, 60), admin.name)), "File musik dihapus.");
 }
 
 export async function setInvitationPublished(eventId: string, published: boolean): Promise<Res> {
   const admin = await requireAdmin();
-  return done(m.setInvitationPublished(id.parse(eventId), Boolean(published), admin.name), published ? "Undangan diterbitkan." : "Undangan dikembalikan ke draf.");
+  return done(await adminUnit(admin, () => m.setInvitationPublished(id.parse(eventId), Boolean(published), admin.name)), published ? "Undangan diterbitkan." : "Undangan dikembalikan ke draf.");
 }
 
 /* =========================== Broadcast =========================== */
@@ -487,7 +493,7 @@ export async function sendBroadcast(input: { eventId: string; body: string; mode
   const v = parsed.data;
   const scheduledAt = v.scheduledAtLocal ? fromLocalInput(v.scheduledAtLocal, v.timezone) : null;
   if (scheduledAt && Date.parse(scheduledAt) <= Date.now()) return { ok: false, message: "Waktu jadwal harus di masa depan.", fieldErrors: { scheduledAtLocal: "Pilih waktu di masa depan." } };
-  const r = await m.sendBroadcast(v.eventId, v.body, v.mode, scheduledAt, admin.name);
+  const r = await adminUnit(admin, () => m.sendBroadcast(v.eventId, v.body, v.mode, scheduledAt, admin.name));
   if (!r.ok) return { ok: false, message: r.reason };
   refresh();
   const s = r.data!;
@@ -546,6 +552,8 @@ export async function saveSettings(values: SettingsFormValues): Promise<Res> {
 
 export async function resetDemoData(): Promise<Res> {
   await requireAdmin();
+  // Data sungguhan di Supabase TIDAK PERNAH dihapus dari tombol ini.
+  if (supabaseStoreEnabled()) return { ok: false, message: "Reset hanya tersedia di mode DEMO." };
   const { resetDb } = await import("@/lib/data/mock-db");
   resetDb();
   refresh();

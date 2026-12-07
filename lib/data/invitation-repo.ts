@@ -6,6 +6,7 @@ import { dayLabel, timeLabel } from "@/lib/domain/invitation";
 import { buildInvitationView } from "@/templates/undangan/_shared/build";
 import { musicMeta } from "./invitation-music";
 import { db } from "./mock-db";
+import { readAs, SERVICE_READER } from "./unit";
 import { getPublicVendorSettings } from "./vendor-store";
 
 /**
@@ -25,9 +26,16 @@ function publicMusic(slug: string, musicId: string | null) {
   return m ? { ...m, src: `/i/${slug}/musik/${m.id}` } : null;
 }
 
+/** Kode tamu acak = akses ke undangan pribadinya; dibaca server (service role) setelah format kode dicek. */
 export async function getGuestInvitation(code: string) {
   await connection();
   if (!isValidGuestCode(code)) return null;
+  // QR & kontak vendor tidak bergantung data acara: disiapkan dulu (pembacaan data sinkron).
+  const [svg, vendor] = await Promise.all([guestQrSvg(code), vendorContact()]);
+  return readAs(SERVICE_READER, () => guestInvitation(code, svg, vendor));
+}
+
+function guestInvitation(code: string, svg: string, vendor: Awaited<ReturnType<typeof vendorContact>>) {
   const d = db();
   const guest = d.guests.find((g) => g.code === code && g.source === "invited");
   if (!guest) return null;
@@ -36,8 +44,7 @@ export async function getGuestInvitation(code: string) {
   const inv = d.invitations.find((i) => i.eventId === event.id) ?? null;
   const checkin = d.checkins.find((c) => c.guestId === guest.id && c.status === "valid") ?? null;
   const rsvp = d.rsvps.find((r) => r.guestId === guest.id) ?? null;
-  const qr = { svg: await guestQrSvg(code), pngUrl: `/g/${code}/qr`, demo: false };
-  const vendor = await vendorContact();
+  const qr = { svg, pngUrl: `/g/${code}/qr`, demo: false };
   const base = {
     guest: { name: guest.name },
     event: { name: event.name, timezone: event.timezone, day: dayLabel(event.startsAt, event.timezone), time: timeLabel(event.startsAt, event.timezone), venueName: event.venueName, venueAddress: event.venueAddress, mapUrl: event.mapUrl },
@@ -65,6 +72,10 @@ export async function getGuestInvitation(code: string) {
 
 export async function getPublicInvitation(slug: string) {
   await connection();
+  return readAs(SERVICE_READER, () => publicInvitation(slug));
+}
+
+function publicInvitation(slug: string) {
   const d = db();
   const inv = d.invitations.find((i) => i.slug === slug && i.status === "published");
   if (!inv) return null;

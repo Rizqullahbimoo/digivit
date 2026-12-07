@@ -7,6 +7,7 @@ import { findUsherByToken } from "@/lib/data/checkins";
 import { usherAccessState, USHER_ACCESS_MESSAGE } from "@/lib/domain/checkin";
 import { formatDate, formatTime } from "@/lib/format";
 import { getUsherSession } from "@/lib/usher-session";
+import { readAs, SERVICE_READER } from "@/lib/data/unit";
 
 /** U1 Masuk usher: link + PIN per acara (PRD US-A08, desain 10.1). */
 export default function UsherAccessPage({ params }: PageProps<"/u/[token]">) {
@@ -24,7 +25,7 @@ async function Access({ params }: { params: PageProps<"/u/[token]">["params"] })
   const session = await getUsherSession(token);
   if (session.ok) redirect(`/u/${token}/scan`);
 
-  const found = findUsherByToken(token);
+  const found = await readAs(SERVICE_READER, () => findUsherByToken(token));
   const state = found ? usherAccessState(found.usher, found.event, new Date()) : null;
   const ev = found?.event;
 
