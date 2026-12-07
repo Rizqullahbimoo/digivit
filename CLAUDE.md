@@ -51,7 +51,8 @@ urutan kerja → instruksi founder per tahap. Konflik lain: catat dan tanyakan k
 - `lib/domain/invitation.ts` logika RSVP/hitung mundur/label zona (dites); `lib/data/invitation{,-repo}.ts`; `lib/actions/guest.ts` (RSVP, rate limit); `config/music.ts` lagu DEMO bawaan + `lib/data/invitation-music.ts` musik unggahan admin per acara (sesuai permintaan klien di form pesanan; diputar otomatis saat undangan dibuka, mulai pada sentuhan pertama bila browser memblokir); `components/invitation/template-frame.tsx` pratinjau template asli (admin & klien); `public/demo/foto/` foto DEMO (`scripts/generate-demo-photos.mjs`)
 - Adat/Nusantara punya varian budaya (`adat-nusantara/cultures.ts`: Jawa, Sunda, Minang, Aceh, Lampung, Batak), motif per budaya di `motifs.tsx`, palet per budaya (`palettesFor`/`resolvePalette`); klien memilih budaya di form pesanan. Satu undangan = satu budaya; jangan mencampur motif antarbudaya
 - Musik: klien memilih pakai/tanpa musik (+ catatan lagu) di form pesanan (`Order.musicRequest`); admin mengunggah file per acara (`api/admin/acara/[id]/musik`, validasi `lib/domain/audio.ts`, maks. 8 MB, satu file per acara, unggahan baru mengganti yang lama, diputar berulang); diputar publik lewat `/i/[slug]/musik/[id]` hanya bila undangan terbit dan memakainya
-- Rencana: `app/api/webhooks/whatsapp`, `supabase/migrations/`
+- Supabase (Tahap 6): `supabase/migrations/` skema + RLS + bucket privat (file baru untuk setiap perubahan, jangan edit yang sudah diterapkan); `supabase/tests/rls.test.ts` uji RLS di PGlite (Postgres WASM, ikut `npm test`); `lib/data/supabase-schema.test.ts` cek status SQL = `lib/status.ts`; `supabase/admin-pertama.sql` vendor + admin pertama; langkah setup di `docs/Panduan-Supabase.md`
+- Rencana: `app/api/webhooks/whatsapp`
 
 ## Aturan yang tidak boleh dilanggar
 - Semua tabel punya RLS aktif. Jangan pernah memakai service role key di kode klien/browser.

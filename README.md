@@ -72,6 +72,7 @@ Rencana: Supabase (Postgres + Auth + Storage privat + Realtime), Vercel, Midtran
 | `lib/actions/` | Server action (validasi Zod) |
 | `lib/status.ts` | Sumber tunggal semua status pesanan |
 | `config/` | Data DEMO yang mudah diganti (paket, teks WhatsApp, musik contoh) |
+| `supabase/` | Migrasi database (skema, RLS, bucket privat), tes RLS, skrip admin pertama. Setup: `docs/Panduan-Supabase.md` |
 | `docs/` | PRD, prompt desain, keputusan founder, perbaikan tertunda, screenshot per tahap |
 
 ## Dokumen wajib baca

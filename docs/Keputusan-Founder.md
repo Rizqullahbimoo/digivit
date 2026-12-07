@@ -103,12 +103,20 @@ Dokumen terkait:
 - **2026-12-06** File yang tidak terpakai boleh dihapus.
 - **2026-12-06** Branch `main` dibuat dari Tahap 5 dan di-push ke GitHub bersama semua branch tahap.
 
+## Tahap 6: Integrasi
+
+- **2026-12-06** Urutan: Supabase dulu (database, login admin/klien, storage privat, RLS), lalu deploy, lalu Midtrans.
+- **2026-12-06** Project Supabase belum ada; founder membuatnya (region Singapura) dan mengisi kunci sendiri ke `.env.local`.
+- **2026-12-06** Midtrans memakai **sandbox** dulu; produksi setelah akun disetujui Midtrans.
+- **2026-12-06** Belum ada domain, jadi email (Resend) ditunda. Sementara reset kata sandi lewat admin.
+
 ## Masih menunggu founder
 
 - Logo final.
 - Paket & harga final (sekarang DEMO di `config/demo.ts`).
 - Penyedia WhatsApp API (sekarang `MESSAGING_PROVIDER=mock`).
 - Tinjauan hukum klausul 7.4.
+- Domain (untuk email Resend dan alamat publik undangan).
 - Referensi motif per budaya Adat.
 - Foto asli untuk contoh template.
 - Apakah tab, header tabel, chip filter, dan menu juga perlu tampil timbul.
