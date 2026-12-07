@@ -4,6 +4,7 @@ import { BRAND_COLORS } from "@/components/brand/logo-paths";
 import { formatPhone } from "@/lib/domain/phone";
 import { formatDate, formatRupiah, formatTime } from "@/lib/format";
 import { db } from "./mock-db";
+import { getPublicVendorSettings } from "./vendor-store";
 import { GRAY, LogoPdf } from "./report-pdf";
 
 /**
@@ -37,6 +38,7 @@ export async function renderInvoicePdf(invoiceId: string) {
   if (!inv) return null;
   const order = d.orders.find((o) => o.id === inv.orderId)!;
   const client = d.clients.find((c) => c.id === order.clientId)!;
+  const vendor = await getPublicVendorSettings();
   const tz = order.eventDetails.timezone;
   const date = (iso: string) => formatDate(new Date(iso), tz);
   const st = STATUS[inv.status];
@@ -47,10 +49,10 @@ export async function renderInvoicePdf(invoiceId: string) {
         <View style={s.header}>
           <View>
             <LogoPdf />
-            <Text style={[s.muted, { marginTop: 6 }]}>{d.settings.vendorName}</Text>
-            {d.settings.vendorAddress ? <Text style={s.muted}>{d.settings.vendorAddress}</Text> : null}
-            <Text style={s.muted}>WhatsApp {formatPhone(d.settings.contactWhatsapp)}</Text>
-            {d.settings.vendorNpwp ? <Text style={s.muted}>NPWP {d.settings.vendorNpwp}</Text> : null}
+            <Text style={[s.muted, { marginTop: 6 }]}>{vendor.vendorName}</Text>
+            {vendor.vendorAddress ? <Text style={s.muted}>{vendor.vendorAddress}</Text> : null}
+            <Text style={s.muted}>WhatsApp {formatPhone(vendor.contactWhatsapp)}</Text>
+            {vendor.vendorNpwp ? <Text style={s.muted}>NPWP {vendor.vendorNpwp}</Text> : null}
           </View>
           <View>
             <Text style={s.title}>INVOICE</Text>
@@ -108,7 +110,7 @@ export async function renderInvoicePdf(invoiceId: string) {
         <View style={{ marginTop: 20, gap: 4 }}>
           {inv.type === "dp" ? <Text style={s.muted}>DP tidak dapat dikembalikan bila pesanan dibatalkan oleh klien.</Text> : null}
           {inv.type === "settlement" ? <Text style={s.muted}>Pelunasan jatuh tempo H-1 acara dengan batas akhir H+1. Laporan kehadiran dibuka setelah lunas.</Text> : null}
-          <Text style={s.muted}>Pembayaran melalui payment gateway atau QRIS {d.settings.qrisMerchantName} di portal klien Digivit.</Text>
+          <Text style={s.muted}>Pembayaran melalui payment gateway atau QRIS {vendor.qrisMerchantName} di portal klien Digivit.</Text>
         </View>
 
         <Text style={s.footer} fixed>

@@ -224,7 +224,7 @@ export async function submitClientOrder(input: { draftId: string; termsAccepted:
   const me = await getClientSession();
   if (!me) return SESSION_ENDED;
   if (!id.safeParse(input.draftId).success) return { ok: false, message: "Draf tidak ditemukan." };
-  return done(cp.submitOrder(me.id, input.draftId, input.termsAccepted === true, input.waClauseAccepted === true), "Pesanan terkirim. Tagihan DP sudah terbit.");
+  return done(await cp.submitOrder(me.id, input.draftId, input.termsAccepted === true, input.waClauseAccepted === true), "Pesanan terkirim. Tagihan DP sudah terbit.");
 }
 
 export async function resubmitClientOrder(input: { orderId: string; data: OrderFormDraftData }): Promise<Res> {

@@ -7,6 +7,7 @@ import { TEMPLATE_SCHEMAS } from "@/templates/undangan/schemas";
 import { removeEventMusic } from "@/lib/data/invitation-music";
 import { requireAdmin } from "@/lib/auth";
 import * as m from "@/lib/data/mutations";
+import * as store from "@/lib/data/vendor-store";
 import { db } from "@/lib/data/mock-db";
 import { fromLocalInput } from "@/lib/domain/dates";
 import { validateGuestRows, type GuestRowInput, type ValidatedRow } from "@/lib/domain/guests";
@@ -122,6 +123,7 @@ export async function createOrder(input: AdminOrderFormValues): Promise<Res<{ or
   const startsAt = fromLocalInput(v.startsAtLocal, v.timezone)!;
   if (Date.parse(startsAt) <= Date.now()) return { ok: false, message: "Periksa kembali isian yang ditandai.", fieldErrors: { startsAtLocal: "Tanggal acara harus di masa depan." } };
   const templateIds = new Set(TEMPLATES.map((t) => t.id as string));
+  const pkg = await store.getActivePackage(v.packageId);
   return done(
     m.createOrderByAdmin(
       {
@@ -138,6 +140,7 @@ export async function createOrder(input: AdminOrderFormValues): Promise<Res<{ or
         termsConfirmed: true,
         dpMethod: v.dpMethod,
       },
+      pkg,
       admin.name,
     ),
     "Pesanan dibuat. Tagihan dan invoice DP sudah terbit.",
@@ -514,7 +517,7 @@ export async function savePackage(values: PackageFormValues): Promise<Res> {
   const admin = await requireAdmin();
   const parsed = packageSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
-  return done(m.upsertPackage(parsed.data, admin.name), "Paket disimpan.");
+  return done(await store.savePackage(parsed.data, admin), "Paket disimpan.");
 }
 
 const settingsSchema = z
@@ -538,7 +541,7 @@ export async function saveSettings(values: SettingsFormValues): Promise<Res> {
   const admin = await requireAdmin();
   const parsed = settingsSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
-  return done(m.updateSettings({ ...parsed.data, contactWhatsapp: normalizePhone(parsed.data.contactWhatsapp)! }, admin.name), "Pengaturan disimpan.");
+  return done(await store.saveVendorSettings({ ...parsed.data, contactWhatsapp: normalizePhone(parsed.data.contactWhatsapp)! }, admin), "Pengaturan disimpan.");
 }
 
 export async function resetDemoData(): Promise<Res> {

@@ -120,7 +120,13 @@ export function OrderCreateForm({
             required
             error={errors.packageId}
             id="ord-packageId"
-            helper={pkg ? `Total ${formatRupiah(pkg.price)} · DP 50% ${formatRupiah(computeDp(pkg.price))} · maks. ${pkg.maxInvites.toLocaleString("id-ID")} undangan` : undefined}
+            helper={
+              pkg
+                ? `Total ${formatRupiah(pkg.price)} · DP 50% ${formatRupiah(computeDp(pkg.price))} · maks. ${pkg.maxInvites.toLocaleString("id-ID")} undangan`
+                : packages.length === 0
+                  ? "Belum ada paket aktif. Tambahkan dulu di menu Paket."
+                  : undefined
+            }
           >
             <Select value={v.packageId} onChange={(e) => set("packageId", e.target.value)}>
               <option value="">Pilih paket…</option>

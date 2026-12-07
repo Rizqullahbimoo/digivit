@@ -1,4 +1,4 @@
-import { Check, Sparkles } from "lucide-react";
+import { Check, Package, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -7,6 +7,7 @@ import { DemoTag } from "@/components/admin/page-header";
 import { Logo } from "@/components/brand/logo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/state";
 import { listActivePackages } from "@/lib/data/client-repo";
 import { formatRupiah } from "@/lib/format";
@@ -52,6 +53,16 @@ export default function PackagesPage() {
 async function PackageGrid() {
   await connection();
   const packages = await listActivePackages();
+  if (packages.length === 0) {
+    return (
+      <EmptyState
+        icon={<Package />}
+        title="Paket sedang disiapkan"
+        description="Daftar paket dan harga belum tersedia. Silakan kembali lagi nanti atau hubungi tim Digivit."
+        className="rounded-card-lg border border-border bg-surface"
+      />
+    );
+  }
   return (
     <ul className="grid gap-6 md:grid-cols-3">
       {packages.map((p) => (

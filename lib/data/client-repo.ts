@@ -6,6 +6,7 @@ import { TEMPLATES } from "@/lib/domain/templates";
 import type { Order } from "@/lib/domain/types";
 import { expireOverdueOrders } from "./client-portal";
 import { db } from "./mock-db";
+import { getPublicVendorSettings } from "./vendor-store";
 import { clientSendStatus, latestDeliveryByGuest, openedState } from "./send-queue-repo";
 import { waTextEditable } from "./send-queue";
 
@@ -119,14 +120,10 @@ export async function getClientDraft(clientId: string, draftId: string) {
   return draft ? structuredClone(draft) : null;
 }
 
-export async function listActivePackages() {
-  await connection();
-  return structuredClone(db().packages.filter((p) => p.isActive).sort((a, z) => a.sortOrder - z.sortOrder));
-}
+export { listActivePackages } from "./vendor-store";
 
 export async function getVendorContact() {
-  await connection();
-  const s = db().settings;
+  const s = await getPublicVendorSettings();
   return { name: s.vendorName, whatsapp: s.contactWhatsapp, qrisMerchantName: s.qrisMerchantName };
 }
 

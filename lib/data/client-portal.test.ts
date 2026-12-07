@@ -29,12 +29,12 @@ function filledForm(packageId: string): OrderFormDraftData {
   return f;
 }
 
-function submitNew(clientIdx = 0) {
+async function submitNew(clientIdx = 0) {
   const c = client(clientIdx);
   const pkg = db().packages.find((p) => p.isActive)!;
   const saved = cp.saveDraft(c.id, null, 5, filledForm(pkg.id));
   if (!saved.ok) throw new Error(saved.reason);
-  const r = cp.submitOrder(c.id, saved.data!.draftId, true, true);
+  const r = await cp.submitOrder(c.id, saved.data!.draftId, true, true);
   if (!r.ok) throw new Error(r.reason);
   return db().orders.find((o) => o.id === r.data!.orderId)!;
 }
@@ -75,8 +75,8 @@ describe("akun klien", () => {
 });
 
 describe("kirim pesanan", () => {
-  it("draf → Menunggu DP, DP 50% + invoice, nomor tamu dinormalisasi, draf dihapus", () => {
-    const order = submitNew();
+  it("draf → Menunggu DP, DP 50% + invoice, nomor tamu dinormalisasi, draf dihapus", async () => {
+    const order = await submitNew();
     expect(order.status).toBe("awaiting_dp");
     expect(order.dpAmount).toBe(order.totalAmount / 2);
     expect(order.cancellationTermsAcceptedAt).not.toBeNull();
@@ -86,29 +86,29 @@ describe("kirim pesanan", () => {
     expect(db().invoices.some((i) => i.paymentId === dp.id && i.type === "dp")).toBe(true);
     expect(db().orderDrafts.filter((x) => x.clientId === client(0).id)).toHaveLength(0);
   });
-  it("tanpa persetujuan syarat ditolak", () => {
+  it("tanpa persetujuan syarat ditolak", async () => {
     const c = client(0);
     const saved = cp.saveDraft(c.id, null, 5, filledForm(db().packages[0].id));
-    expect(cp.submitOrder(c.id, draftIdOf(saved), false, true).ok).toBe(false);
+    expect((await cp.submitOrder(c.id, draftIdOf(saved), false, true)).ok).toBe(false);
   });
-  it("draf klien lain tidak bisa dikirim/diubah (kepemilikan)", () => {
+  it("draf klien lain tidak bisa dikirim/diubah (kepemilikan)", async () => {
     const saved = cp.saveDraft(client(0).id, null, 0, filledForm(db().packages[0].id));
-    expect(cp.submitOrder(client(1).id, draftIdOf(saved), true, true).ok).toBe(false);
+    expect((await cp.submitOrder(client(1).id, draftIdOf(saved), true, true)).ok).toBe(false);
     expect(cp.saveDraft(client(1).id, draftIdOf(saved), 1, filledForm(db().packages[0].id)).ok).toBe(false);
   });
-  it("data tidak lengkap ditolak di server walau browser mengirim", () => {
+  it("data tidak lengkap ditolak di server walau browser mengirim", async () => {
     const c = client(0);
     const f = filledForm(db().packages[0].id);
     f.event.date = "2020-01-01";
     const saved = cp.saveDraft(c.id, null, 5, f);
-    const r = cp.submitOrder(c.id, draftIdOf(saved), true, true);
+    const r = await cp.submitOrder(c.id, draftIdOf(saved), true, true);
     expect(r.ok).toBe(false);
   });
 });
 
 describe("pembayaran", () => {
   it("gateway: notifikasi valid → DP lunas, Menunggu verifikasi, tagihan pelunasan terbit", async () => {
-    const order = submitNew();
+    const order = await submitNew();
     const dp = db().payments.find((p) => p.orderId === order.id && p.type === "dp")!;
     expect((await payViaGateway(order.clientId, dp.id)).status).toBe(200);
     expect(dp.status).toBe("paid");
@@ -117,7 +117,7 @@ describe("pembayaran", () => {
     expect(db().payments.some((p) => p.orderId === order.id && p.type === "settlement")).toBe(true);
   });
   it("tanda tangan salah ditolak 401 dan status tidak berubah", async () => {
-    const order = submitNew();
+    const order = await submitNew();
     const dp = db().payments.find((p) => p.orderId === order.id && p.type === "dp")!;
     await cp.startGatewayPayment(order.clientId, dp.id);
     const remote = getSimulationGateway()!.simulate(dp.gatewayRef!, "settlement")!;
@@ -126,7 +126,7 @@ describe("pembayaran", () => {
     expect(dp.status).toBe("pending");
   });
   it("notifikasi sama dua kali hanya diproses sekali", async () => {
-    const order = submitNew();
+    const order = await submitNew();
     const dp = db().payments.find((p) => p.orderId === order.id && p.type === "dp")!;
     await payViaGateway(order.clientId, dp.id);
     const remote = (await getSimulationGateway()!.getStatus(dp.gatewayRef!))!;
@@ -135,19 +135,19 @@ describe("pembayaran", () => {
     expect(db().payments.filter((p) => p.orderId === order.id && p.type === "settlement")).toHaveLength(1);
   });
   it("nominal tidak cocok tidak menandai lunas", async () => {
-    const order = submitNew();
+    const order = await submitNew();
     const dp = db().payments.find((p) => p.orderId === order.id && p.type === "dp")!;
     await payViaGateway(order.clientId, dp.id, "1000.00");
     expect(dp.status).toBe("pending");
   });
   it("klien lain tidak bisa membayar/mengunggah bukti tagihan ini", async () => {
-    const order = submitNew(0);
+    const order = await submitNew(0);
     const dp = db().payments.find((p) => p.orderId === order.id && p.type === "dp")!;
     expect((await cp.startGatewayPayment(client(1).id, dp.id)).ok).toBe(false);
     expect(cp.uploadPaymentProof(client(1).id, dp.id, "image/png", "AAAA").ok).toBe(false);
   });
-  it("QRIS: unggah bukti → Menunggu verifikasi; status bayar TIDAK berubah jadi lunas", () => {
-    const order = submitNew();
+  it("QRIS: unggah bukti → Menunggu verifikasi; status bayar TIDAK berubah jadi lunas", async () => {
+    const order = await submitNew();
     const dp = db().payments.find((p) => p.orderId === order.id && p.type === "dp")!;
     expect(cp.uploadPaymentProof(order.clientId, dp.id, "image/png", "AAAA").ok).toBe(true);
     expect(dp.status).toBe("awaiting_verification");
@@ -158,7 +158,7 @@ describe("pembayaran", () => {
 
 describe("tanggal bayar & pelunasan lebih awal (founder 2026-12-05)", () => {
   it("pelunasan jauh sebelum H-1 diterima; invoice langsung lunas dengan waktu settlement gateway", async () => {
-    const order = submitNew();
+    const order = await submitNew();
     const dp = db().payments.find((p) => p.orderId === order.id && p.type === "dp")!;
     await payViaGateway(order.clientId, dp.id);
     const pl = db().payments.find((p) => p.orderId === order.id && p.type === "settlement")!;
@@ -174,8 +174,8 @@ describe("tanggal bayar & pelunasan lebih awal (founder 2026-12-05)", () => {
     expect(inv.paidAt).toBe("2026-12-05T02:15:00.000Z");
     expect(order.paymentStatus).toBe("paid");
   });
-  it("QRIS: tanggal bayar = waktu unggah bukti, bukan waktu admin memverifikasi", () => {
-    const order = submitNew();
+  it("QRIS: tanggal bayar = waktu unggah bukti, bukan waktu admin memverifikasi", async () => {
+    const order = await submitNew();
     const dp = db().payments.find((p) => p.orderId === order.id && p.type === "dp")!;
     cp.uploadPaymentProof(order.clientId, dp.id, "image/png", "AAAA");
     const proof = db().paymentProofs.find((x) => x.paymentId === dp.id)!;
@@ -189,8 +189,8 @@ describe("tanggal bayar & pelunasan lebih awal (founder 2026-12-05)", () => {
 });
 
 describe("kedaluwarsa DP (2 × 24 jam)", () => {
-  it("Menunggu DP lewat batas → Kedaluwarsa, invoice void", () => {
-    const order = submitNew();
+  it("Menunggu DP lewat batas → Kedaluwarsa, invoice void", async () => {
+    const order = await submitNew();
     const dp = db().payments.find((p) => p.orderId === order.id && p.type === "dp")!;
     cp.expireOverdueOrders(new Date(Date.now() + 47 * 3600_000));
     expect(order.status).toBe("awaiting_dp");
@@ -199,8 +199,8 @@ describe("kedaluwarsa DP (2 × 24 jam)", () => {
     expect(dp.status).toBe("expired");
     expect(db().invoices.find((i) => i.paymentId === dp.id)!.status).toBe("void");
   });
-  it("bukti QRIS sudah diunggah → tidak kedaluwarsa", () => {
-    const order = submitNew();
+  it("bukti QRIS sudah diunggah → tidak kedaluwarsa", async () => {
+    const order = await submitNew();
     const dp = db().payments.find((p) => p.orderId === order.id && p.type === "dp")!;
     cp.uploadPaymentProof(order.clientId, dp.id, "image/png", "AAAA");
     cp.expireOverdueOrders(new Date(Date.now() + 72 * 3600_000));
@@ -252,13 +252,13 @@ describe("pratinjau, tamu, dan batal", () => {
 });
 
 describe("permintaan musik & budaya di pesanan", () => {
-  it("tersimpan dari form pemesanan", () => {
+  it("tersimpan dari form pemesanan", async () => {
     const c = client(0);
     const pkg = db().packages.find((p) => p.isActive)!;
     const f = { ...filledForm(pkg.id), templateId: "adat-nusantara" as const, cultureId: "minang", music: { wanted: true, note: "Instrumental saluang" } };
     const saved = cp.saveDraft(c.id, null, 5, f);
     if (!saved.ok) throw new Error(saved.reason);
-    const r = cp.submitOrder(c.id, draftIdOf(saved), true, true);
+    const r = await cp.submitOrder(c.id, draftIdOf(saved), true, true);
     if (!r.ok) throw new Error(r.reason);
     const order = db().orders.find((o) => o.id === r.data!.orderId)!;
     expect(order.requestedCultureId).toBe("minang");

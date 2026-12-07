@@ -11,6 +11,7 @@ import { TEMPLATES } from "@/lib/domain/templates";
 import type { Client, DraftGuest, Order, OrderFormDraftData, Payment } from "@/lib/domain/types";
 import { getPaymentGateway } from "@/lib/payments/gateway";
 import { db } from "./mock-db";
+import { getActivePackage } from "./vendor-store";
 import { audit, createDpBill, deleteGuest, insertGuest, markPaymentPaid, newId, now, setOrderStatus, stopOrder, updateGuest, type GuestInput } from "./mutations";
 
 /**
@@ -186,19 +187,21 @@ function cleanGuests(guests: DraftGuest[]): DraftGuest[] {
  * Kirim form (PRD 4.3: Draf → Menunggu DP). Validasi ulang penuh di server; harga, DP, dan
  * snapshot paket dihitung dari data server (bukan dari browser).
  */
-export function submitOrder(clientId: string, draftId: string, termsAccepted: boolean, waClauseAccepted: boolean): Result<{ orderId: string }> {
-  const d = db();
-  const draft = d.orderDrafts.find((x) => x.id === draftId && x.clientId === clientId);
+export async function submitOrder(clientId: string, draftId: string, termsAccepted: boolean, waClauseAccepted: boolean): Promise<Result<{ orderId: string }>> {
+  const draft = db().orderDrafts.find((x) => x.id === draftId && x.clientId === clientId);
   if (!draft) return { ok: false, reason: "Draf tidak ditemukan. Muat ulang halaman." };
   if (!termsAccepted) return { ok: false, reason: "Setujui syarat layanan terlebih dahulu.", fieldErrors: { terms: "Wajib disetujui." } };
   if (!waClauseAccepted) return { ok: false, reason: "Setujui ketentuan pengiriman undangan WhatsApp terlebih dahulu.", fieldErrors: { waClause: "Wajib disetujui." } };
   const data = draft.data;
   const bad = firstInvalidStep(data);
   if (bad >= 0) return { ok: false, reason: "Masih ada isian yang perlu dilengkapi.", fieldErrors: { step: String(bad) } };
-  const pkg = d.packages.find((p) => p.id === data.packageId && p.isActive);
+  const pkg = await getActivePackage(data.packageId);
   if (!pkg) return { ok: false, reason: "Paket yang dipilih sudah tidak tersedia. Pilih paket lain.", fieldErrors: { step: "2" } };
   if (!isTemplateId(data.templateId, templateIds)) return { ok: false, reason: "Template tidak dikenali.", fieldErrors: { step: "3" } };
 
+  // Dibaca ulang setelah await: jangan memegang referensi data dari sebelum menunggu.
+  const d = db();
+  if (!d.orderDrafts.some((x) => x.id === draftId)) return { ok: false, reason: "Draf tidak ditemukan. Muat ulang halaman." };
   const client = getClient(clientId)!;
   const t = new Date();
   d.seq.order += 1;

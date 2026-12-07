@@ -42,7 +42,7 @@ async function Guest({ params }: Pick<PageProps<"/g/[kode]">, "params">) {
   await connection();
   const { kode } = await params;
   const inv = await getGuestInvitation(kode);
-  if (!inv) return <InvalidGuestLink vendor={vendorContact()} />;
+  if (!inv) return <InvalidGuestLink vendor={await vendorContact()} />;
   if (inv.kind === "basic") return <BasicQrPage guest={inv.guest} event={inv.event} checkin={inv.checkin} qr={inv.qr} />;
   return <TemplateView view={inv.view} />;
 }

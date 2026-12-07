@@ -199,6 +199,11 @@ export function PackageStep({ packages, value, onChange, error, locked }: { pack
       </p>
       {locked ? <Banner tone="info">Paket tidak bisa diganti saat memperbaiki pesanan karena invoice DP sudah terbit.</Banner> : null}
       {error ? <p role="alert" className="text-body-sm font-semibold text-danger-fg">{error}</p> : null}
+      {packages.length === 0 ? (
+        <Banner tone="warning" title="Paket belum tersedia">
+          Tim Digivit sedang menyiapkan daftar paket. Draf Anda tetap tersimpan; lanjutkan setelah paket tersedia.
+        </Banner>
+      ) : null}
       <div className="grid gap-4 md:grid-cols-3">
         {packages.map((p) => {
           const checked = value === p.id;

@@ -7,6 +7,7 @@ import { isUnpaidNearEvent } from "@/lib/domain/payments";
 import type { Client } from "@/lib/domain/types";
 import { requireAdmin } from "@/lib/auth";
 import { expireOverdueOrders } from "./client-portal";
+import { getVendorSettingsForAdmin, listPackagesForAdmin } from "./vendor-store";
 import { db } from "./mock-db";
 
 /**
@@ -37,8 +38,8 @@ export async function getRequestTime() {
 }
 
 export async function getSettings() {
-  await adminRead();
-  return structuredClone(db().settings);
+  await connection();
+  return getVendorSettingsForAdmin(await requireAdmin());
 }
 
 /* ---------------- Pesanan ---------------- */
@@ -186,10 +187,9 @@ export async function listClients() {
 
 export async function listPackages() {
   await adminRead();
+  const packages = await listPackagesForAdmin();
   const d = db();
-  return structuredClone(d.packages)
-    .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map((p) => ({ ...p, orderCount: d.orders.filter((o) => o.packageId === p.id).length }));
+  return packages.map((p) => ({ ...p, orderCount: d.orders.filter((o) => o.packageId === p.id).length }));
 }
 
 /* ---------------- Dashboard ---------------- */

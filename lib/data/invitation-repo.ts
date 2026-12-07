@@ -6,6 +6,7 @@ import { dayLabel, timeLabel } from "@/lib/domain/invitation";
 import { buildInvitationView } from "@/templates/undangan/_shared/build";
 import { musicMeta } from "./invitation-music";
 import { db } from "./mock-db";
+import { getPublicVendorSettings } from "./vendor-store";
 
 /**
  * Baca untuk halaman tamu publik: /g/[kode] (link pribadi) dan /i/[slug] (link umum).
@@ -36,7 +37,7 @@ export async function getGuestInvitation(code: string) {
   const checkin = d.checkins.find((c) => c.guestId === guest.id && c.status === "valid") ?? null;
   const rsvp = d.rsvps.find((r) => r.guestId === guest.id) ?? null;
   const qr = { svg: await guestQrSvg(code), pngUrl: `/g/${code}/qr`, demo: false };
-  const vendor = { name: d.settings.vendorName, whatsapp: d.settings.contactWhatsapp };
+  const vendor = await vendorContact();
   const base = {
     guest: { name: guest.name },
     event: { name: event.name, timezone: event.timezone, day: dayLabel(event.startsAt, event.timezone), time: timeLabel(event.startsAt, event.timezone), venueName: event.venueName, venueAddress: event.venueAddress, mapUrl: event.mapUrl },
@@ -99,7 +100,7 @@ export function invitationOgInfo(slug: string) {
 }
 
 /** Kontak vendor untuk halaman link tidak valid (PRD T7, pesan ramah + kontak). */
-export function vendorContact() {
-  const s = db().settings;
+export async function vendorContact() {
+  const s = await getPublicVendorSettings();
   return { name: s.vendorName, whatsapp: s.contactWhatsapp };
 }

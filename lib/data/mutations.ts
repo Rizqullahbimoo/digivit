@@ -24,7 +24,6 @@ import type {
   Package,
   Payment,
   TemplateId,
-  VendorSettings,
 } from "@/lib/domain/types";
 import type { EventTimezone } from "@/lib/format";
 import { fillMessage, getMessagingService } from "@/lib/messaging";
@@ -151,10 +150,10 @@ export type AdminOrderInput = {
  * (PRD 4.3): form terkirim → Menunggu DP, tagihan & invoice DP dibuat. Status bergerak
  * ke Menunggu verifikasi hanya saat DP masuk (webhook) atau bukti QRIS diunggah.
  */
-export function createOrderByAdmin(input: AdminOrderInput, adminName: string): Result<{ orderId: string }> {
+export function createOrderByAdmin(input: AdminOrderInput, pkg: Package | null, adminName: string): Result<{ orderId: string }> {
   const d = db();
-  const pkg = d.packages.find((p) => p.id === input.packageId && p.isActive);
-  if (!pkg) return { ok: false, reason: "Paket tidak tersedia." };
+  // Paket dicari pemanggil lewat vendor-store (Supabase/DEMO) dan harus aktif & sesuai pilihan.
+  if (!pkg || !pkg.isActive || pkg.id !== input.packageId) return { ok: false, reason: "Paket tidak tersedia." };
 
   let client = input.client.existingId ? d.clients.find((c) => c.id === input.client.existingId) : undefined;
   if (input.client.existingId && !client) return { ok: false, reason: "Klien tidak ditemukan." };
@@ -703,28 +702,6 @@ export async function sendBroadcast(eventId: string, body: string, mode: "new" |
   if (order && order.status === "ready_to_send") setOrderStatus(order, "sent", "admin", `Broadcast ke ${accepted} tamu.`);
   audit({ eventId, actor: adminName, action: mode === "retry" ? "broadcast_retry" : "broadcast_sent", summary: `${accepted} pesan diterima penyedia (${svc.providerName}), ${failed} gagal.` });
   return { ok: true, data: { queued: targets.length, accepted, failed, scheduled: false } };
-}
-
-/* =========================== Paket & pengaturan =========================== */
-
-export function upsertPackage(input: Omit<Package, "id" | "vendorId" | "sortOrder"> & { id?: string }, adminName: string): Result {
-  const d = db();
-  if (input.id) {
-    const p = d.packages.find((x) => x.id === input.id);
-    if (!p) return { ok: false, reason: "Paket tidak ditemukan." };
-    Object.assign(p, input);
-  } else {
-    d.packages.push({ ...input, id: newId("pkg"), vendorId: d.vendorId, sortOrder: d.packages.length + 1 });
-  }
-  if (input.isRecommended) d.packages.forEach((p) => (p.isRecommended = p.id === (input.id ?? d.packages[d.packages.length - 1].id)));
-  audit({ actor: adminName, action: "package_saved", summary: `Paket "${input.name}" disimpan. Pesanan lama tetap memakai snapshot paket.` });
-  return { ok: true };
-}
-
-export function updateSettings(patch: Partial<VendorSettings>, adminName: string): Result {
-  Object.assign(db().settings, patch);
-  audit({ actor: adminName, action: "settings_updated", summary: "Pengaturan akun diperbarui." });
-  return { ok: true };
 }
 
 export function saveOrderNotes(orderId: string, notes: string, adminName: string): Result {
