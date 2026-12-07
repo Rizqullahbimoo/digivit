@@ -77,7 +77,7 @@ Dijalankan hanya oleh tim Digivit. Spesifikasi lengkap: docs/PRD.md (baca bagian
 
 ## Stack
 - Next.js (App Router) + TypeScript (strict), Tailwind CSS, shadcn/ui
-- Supabase: Postgres, Auth, Storage (bucket privat), Realtime. Region Singapura.
+- Supabase: Postgres, Auth, Storage (bucket privat), Realtime. Region Sydney (ap-southeast-2), diterima founder 2026-12-07.
 - Vercel (hosting), Midtrans (pembayaran), WhatsApp Cloud API (broadcast), Resend (email)
 - Zod untuk validasi, nanoid untuk kode, @react-pdf/renderer untuk PDF, SheetJS/ExcelJS untuk Excel
 

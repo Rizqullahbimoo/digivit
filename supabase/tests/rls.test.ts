@@ -139,3 +139,64 @@ describe("aturan data", () => {
     expect(Number(r.rows[0].n)).toBe(0);
   });
 });
+
+describe("pengerasan fungsi (migrasi 20261207000004)", () => {
+  it("tidak ada fungsi security definer di skema public (tidak bisa dipanggil lewat API)", async () => {
+    const r = await db.query<{ proname: string }>(
+      "select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosecdef",
+    );
+    expect(r.rows.map((x) => x.proname)).toEqual([]);
+  });
+
+  it("semua fungsi di public & private mengunci search_path", async () => {
+    const r = await db.query<{ fn: string }>(
+      `select n.nspname || '.' || p.proname fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname in ('public','private') and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')`,
+    );
+    expect(r.rows.map((x) => x.fn)).toEqual([]);
+  });
+
+  it("fungsi bantu RLS ada di private dan kebijakan tetap memakainya", async () => {
+    const r = await db.query<{ n: number }>(
+      "select count(*) n from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' and p.prosecdef",
+    );
+    expect(Number(r.rows[0].n)).toBe(9);
+    // Kebijakan admin masih berjalan setelah fungsi dipindah (dibuktikan juga oleh tes RLS di atas).
+    expect(await count("authenticated", ADMIN_A, "select count(*) n from orders")).toBe(2);
+  });
+
+  it("penomoran pesanan: authenticated & service_role boleh, anon tidak", async () => {
+    const allowed = (role: Role, sub: string | null, q: string) => as(role, sub, () => db.query(q).then(() => true, () => false));
+    expect(await allowed("anon", null, "select private.next_order_seq()")).toBe(false);
+    expect(await allowed("anon", null, "select private.my_vendor_id()")).toBe(false);
+    expect(await allowed("authenticated", ADMIN_A, "select private.next_order_seq()")).toBe(true);
+    expect(await allowed("service_role", null, "select private.next_invoice_seq()")).toBe(true);
+  });
+
+  it("trigger updated_at tetap berjalan dengan search_path kosong", async () => {
+    await db.exec("update orders set updated_at = '2000-01-01' where id = '20000000-0000-0000-0000-000000000002'");
+    const r = await db.query<{ y: number }>("select extract(year from updated_at)::int y from orders where id = '20000000-0000-0000-0000-000000000002'");
+    expect(r.rows[0].y).toBeGreaterThan(2000);
+  });
+});
+
+describe("performa (migrasi 20261207000005)", () => {
+  it("setiap foreign key punya indeks penutup", async () => {
+    const r = await db.query<{ fk: string }>(`
+      select c.conname fk from pg_constraint c
+      where c.contype = 'f' and c.connamespace = 'public'::regnamespace
+        and not exists (
+          select 1 from pg_index i
+          where i.indrelid = c.conrelid
+            and (i.indkey::int2[])[0:array_length(c.conkey, 1) - 1] = c.conkey
+        )`);
+    expect(r.rows.map((x) => x.fk)).toEqual([]);
+  });
+
+  it("kebijakan klien yang dioptimalkan tetap membatasi data", async () => {
+    expect(await count("authenticated", KLIEN_TERKUNCI, "select count(*) n from vendor_settings")).toBe(1);
+    expect(await count("authenticated", KLIEN_TERKUNCI, "select count(*) n from clients")).toBe(1);
+    expect(await count("anon", null, "select count(*) n from vendor_settings")).toBe(0);
+    expect(await count("authenticated", ADMIN_B, "select count(*) n from clients")).toBe(0);
+  });
+});

@@ -10,18 +10,23 @@ Langkah untuk founder/tim. Tidak perlu memasang apa pun di laptop. Semua lewat b
    - Organization: buat baru, mis. `Digivit`.
    - Name: `digivit`.
    - Database password: buat yang kuat, **simpan di pengelola kata sandi** (tidak dipakai aplikasi, tapi perlu untuk pemulihan).
-   - Region: **Southeast Asia (Singapore)**.
+   - Region: **Southeast Asia (Singapore)** (latensi terendah dari Indonesia). Project Digivit saat ini ada di
+     **Sydney (ap-southeast-2)**; diterima founder 2026-12-07. Region tidak bisa diubah setelah project dibuat.
    - Plan: Free dulu. Sebelum acara klien sungguhan, pertimbangkan Pro (backup harian, tanpa jeda tidur project).
 3. Tunggu sampai project siap (±2 menit).
 
 ## 2. Jalankan migrasi database
 
-Di menu kiri: **SQL Editor → New query**. Jalankan tiga file ini **berurutan**, satu per satu
+Di menu kiri: **SQL Editor → New query**. Jalankan semua file di `supabase/migrations/` **berurutan**, satu per satu
 (buka file di GitHub atau di laptop, salin seluruh isinya, tempel, klik **Run**):
 
 1. `supabase/migrations/20261206000001_skema_awal.sql` (tabel)
 2. `supabase/migrations/20261206000002_rls.sql` (aturan akses)
 3. `supabase/migrations/20261206000003_storage.sql` (tempat file privat)
+4. `supabase/migrations/20261207000004_keamanan_fungsi.sql` (fungsi bantu RLS ke skema `private`, `search_path` dikunci)
+5. `supabase/migrations/20261207000005_performa.sql` (indeks foreign key, kebijakan RLS lebih hemat)
+
+Project Digivit: 0001–0003 dijalankan lewat SQL Editor, 0004–0005 lewat MCP Supabase (2026-12-07).
 
 Setiap file harus berakhir dengan "Success. No rows returned". Bila ada error, berhenti dan kirim pesan errornya (bukan kuncinya).
 
@@ -78,6 +83,12 @@ hasil buku tamu terkunci sampai lunas, satu check-in valid per tamu, semua bucke
 
 - Perubahan skema: **selalu file migrasi baru** di `supabase/migrations/` (nama `YYYYMMDDHHMMSS_nama.sql`), jangan mengedit
   file yang sudah dijalankan. Tambah tes di `supabase/tests/rls.test.ts` untuk setiap kebijakan baru.
+- Fungsi `security definer` **jangan** di skema `public` (terbuka lewat `/rest/v1/rpc`): taruh di skema `private`,
+  pakai `set search_path = ''` dan nama lengkap (`public.tabel`, `auth.uid()`). Dicek otomatis oleh tes RLS.
+- Di kebijakan RLS tulis `(select auth.uid())`, bukan `auth.uid()`, agar dihitung sekali per query.
+- Setelah menerapkan migrasi ke project, cek **Advisors** (Security & Performance) di dashboard Supabase.
+  Yang sengaja dibiarkan: `processed_notifications` tanpa kebijakan (hanya server), beberapa kebijakan SELECT
+  admin + klien di tabel yang sama (aturan lebih jelas), dan indeks "belum dipakai" selama data masih kosong.
 - Akses data:
   - Admin & klien login lewat Supabase Auth; query memakai sesi pengguna sehingga RLS berlaku.
   - Usher (token + PIN), tamu (`/g`, `/i`), link klien (`/c`), walk-in, dan webhook Midtrans memakai service role

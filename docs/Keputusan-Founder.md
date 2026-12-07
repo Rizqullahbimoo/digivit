@@ -111,6 +111,9 @@ Dokumen terkait:
 - **2026-12-06** Belum ada domain, jadi email (Resend) ditunda. Sementara reset kata sandi lewat admin.
 - **2026-12-07** Paket & pengaturan vendor sudah di Supabase (bagian 1); login admin lewat Supabase Auth.
 - **2026-12-07** Pesanan, klien + login klien, acara, tamu, check-in, undangan, dan antrian kirim saling terkait di database (relasi wajib), jadi **dibangun bertahap tetapi dinyalakan sekaligus**: tiap bagian di-commit dan dites ke Postgres lokal, aplikasi tetap memakai DEMO untuk data ini sampai semua siap, lalu satu saklar (`DATA_STORE=supabase`) memindahkan semuanya. Relasi (foreign key) tidak dilonggarkan.
+- **2026-12-07** Project Supabase ternyata dibuat di region **Sydney (ap-southeast-2)**, bukan Singapura. Founder **menerima Sydney** (tidak membuat ulang project); latensi sedikit lebih tinggi dari Indonesia.
+- **2026-12-07** Founder menyetujui perbaikan saran Supabase Advisors: fungsi bantu RLS dipindah ke skema `private` dan `search_path` dikunci (migrasi 0004), indeks foreign key + kebijakan RLS lebih hemat (migrasi 0005). Diterapkan ke project lewat MCP Supabase.
+- **2026-12-07** Konfigurasi MCP Supabase (`.mcp.json`, tanpa kunci rahasia) di-commit ke repo. Akses MCP penuh (baca + tulis); setiap perubahan database tetap lewat file migrasi yang dites dulu.
 - **2026-12-07** Akses data pakai **koneksi Postgres langsung** lewat pooler Supabase (`DATABASE_URL`), dengan transaksi penuh dan RLS tetap berlaku (peran `authenticated` + klaim JWT per transaksi). Bukan logika bisnis di fungsi SQL.
 
 ## Masih menunggu founder
