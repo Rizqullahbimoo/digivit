@@ -27,7 +27,7 @@ Di menu kiri: **SQL Editor → New query**. Jalankan semua file di `supabase/mig
 5. `supabase/migrations/20261207000005_performa.sql` (indeks foreign key, kebijakan RLS lebih hemat)
 6. `supabase/migrations/20261207000006_unit_kerja.sql` (relasi dicek saat commit untuk lapisan data, kolom urutan `ord`)
 
-Project Digivit: 0001–0003 dijalankan lewat SQL Editor, 0004–0005 lewat MCP Supabase (2026-12-07).
+Project Digivit: 0001–0003 dijalankan lewat SQL Editor, 0004–0006 lewat MCP Supabase (2026-12-07).
 
 Setiap file harus berakhir dengan "Success. No rows returned". Bila ada error, berhenti dan kirim pesan errornya (bukan kuncinya).
 
