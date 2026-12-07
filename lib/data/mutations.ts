@@ -41,8 +41,8 @@ import { syncGuestToQueue } from "./send-queue";
 
 type Result<T = undefined> = { ok: true; data?: T } | { ok: false; reason: string };
 
-let seq = 0;
-export const newId = (p: string) => `${p}_${Date.now().toString(36)}${(++seq).toString(36)}`;
+/** Id baris baru: UUID (kolom id di Supabase bertipe uuid). Awalan hanya penanda di kode pemanggil. */
+export const newId = (kind: string) => (void kind, crypto.randomUUID());
 export const now = () => new Date().toISOString();
 
 export function audit(p: { eventId?: string | null; orderId?: string | null; actor: string; action: string; summary: string }) {

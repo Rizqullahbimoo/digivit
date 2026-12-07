@@ -31,7 +31,9 @@ import type {
   UsherAccess,
   VendorSettings,
 } from "@/lib/domain/types";
+import { supabaseStoreEnabled } from "@/lib/db";
 import { buildSeed } from "./seed";
+import { unitStorage } from "./unit-context";
 
 /**
  * BASIS DATA DEMO di memori server — BUKAN PRODUKSI.
@@ -78,7 +80,14 @@ export type MockDb = {
 
 const g = globalThis as typeof globalThis & { __digivitMockDb?: MockDb };
 
+/**
+ * Data yang dipakai logika bisnis. Di dalam unit kerja Supabase (lib/data/unit.ts) = data yang
+ * dimuat dari Postgres untuk transaksi itu; di mode DEMO = basis data di memori.
+ */
 export function db(): MockDb {
+  const unit = unitStorage.getStore();
+  if (unit) return unit;
+  if (supabaseStoreEnabled()) throw new Error("Akses data di luar unit kerja Supabase. Bungkus pemanggil dengan runUnit (lib/data/unit.ts).");
   if (!g.__digivitMockDb) g.__digivitMockDb = buildSeed(new Date());
   return g.__digivitMockDb;
 }

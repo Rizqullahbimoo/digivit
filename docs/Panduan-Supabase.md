@@ -25,6 +25,7 @@ Di menu kiri: **SQL Editor → New query**. Jalankan semua file di `supabase/mig
 3. `supabase/migrations/20261206000003_storage.sql` (tempat file privat)
 4. `supabase/migrations/20261207000004_keamanan_fungsi.sql` (fungsi bantu RLS ke skema `private`, `search_path` dikunci)
 5. `supabase/migrations/20261207000005_performa.sql` (indeks foreign key, kebijakan RLS lebih hemat)
+6. `supabase/migrations/20261207000006_unit_kerja.sql` (relasi dicek saat commit untuk lapisan data, kolom urutan `ord`)
 
 Project Digivit: 0001–0003 dijalankan lewat SQL Editor, 0004–0005 lewat MCP Supabase (2026-12-07).
 
@@ -86,6 +87,11 @@ hasil buku tamu terkunci sampai lunas, satu check-in valid per tamu, semua bucke
 - Fungsi `security definer` **jangan** di skema `public` (terbuka lewat `/rest/v1/rpc`): taruh di skema `private`,
   pakai `set search_path = ''` dan nama lengkap (`public.tabel`, `auth.uid()`). Dicek otomatis oleh tes RLS.
 - Di kebijakan RLS tulis `(select auth.uid())`, bukan `auth.uid()`, agar dihitung sekali per query.
+- Lapisan data (Tahap 6 bagian 2b) memakai **unit kerja** (`lib/data/unit.ts`): satu permintaan = satu transaksi
+  repeatable read; data dimuat, logika bisnis yang sama dengan DEMO dijalankan, hanya baris yang berubah ditulis balik.
+  Konflik dengan permintaan lain → transaksi diulang otomatis (maks. 3). Tabel baru: tambahkan ke `lib/data/tables.ts`
+  dan kolom `ord bigint generated always as identity`. Saat data bertambah besar, muatan per permintaan perlu dibatasi
+  per acara/klien (sekarang memuat semua data vendor).
 - Setelah menerapkan migrasi ke project, cek **Advisors** (Security & Performance) di dashboard Supabase.
   Yang sengaja dibiarkan: `processed_notifications` tanpa kebijakan (hanya server), beberapa kebijakan SELECT
   admin + klien di tabel yang sama (aturan lebih jelas), dan indeks "belum dipakai" selama data masih kosong.

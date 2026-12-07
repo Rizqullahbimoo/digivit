@@ -20,21 +20,22 @@ let override: Database | null = null;
 export function setDatabaseForTests(db: Database | null) {
   override = db;
 }
-function database(): Database {
+/** Basis data aktif (Postgres Supabase, atau PGlite saat tes). */
+export function currentDatabase(): Database {
   return override ?? postgresDatabase;
 }
 
 /** Transaksi sebagai admin yang login (RLS: hanya vendor-nya). */
 export function asAdmin<T>(admin: AdminSession, fn: (q: Q) => Promise<T>) {
-  return withIdentity(database(), { role: "authenticated", sub: admin.id }, fn);
+  return withIdentity(currentDatabase(), { role: "authenticated", sub: admin.id }, fn);
 }
 
 /** Transaksi sebagai klien (id pengguna Supabase Auth milik klien). */
 export function asClientUser<T>(authUserId: string, fn: (q: Q) => Promise<T>) {
-  return withIdentity(database(), { role: "authenticated", sub: authUserId }, fn);
+  return withIdentity(currentDatabase(), { role: "authenticated", sub: authUserId }, fn);
 }
 
 /** Transaksi service role: HANYA setelah akses diperiksa server (token, PIN, kode tamu, tanda tangan). */
 export function asService<T>(fn: (q: Q) => Promise<T>) {
-  return withIdentity(database(), { role: "service_role" }, fn);
+  return withIdentity(currentDatabase(), { role: "service_role" }, fn);
 }

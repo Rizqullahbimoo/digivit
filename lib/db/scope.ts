@@ -9,8 +9,14 @@ import type { Database, Q } from "./types";
  */
 export type DbIdentity = { role: "authenticated"; sub: string } | { role: "service_role" };
 
-export async function withIdentity<T>(db: Database, who: DbIdentity, fn: (q: Q) => Promise<T>): Promise<T> {
+export type TxOptions = {
+  /** Isolasi transaksi; harus diatur sebelum pernyataan lain (unit kerja memakai repeatable read). */
+  isolation?: "repeatable read";
+};
+
+export async function withIdentity<T>(db: Database, who: DbIdentity, fn: (q: Q) => Promise<T>, opts: TxOptions = {}): Promise<T> {
   return db.transaction(async (q) => {
+    if (opts.isolation) await q.query(`set transaction isolation level ${opts.isolation}`);
     if (who.role === "authenticated") {
       const claims = JSON.stringify({ sub: who.sub, role: "authenticated" });
       await q.query("select set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true)", [claims, who.sub]);
