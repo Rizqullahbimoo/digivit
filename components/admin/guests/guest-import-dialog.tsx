@@ -152,7 +152,7 @@ export function GuestImportDialog({ eventId, trigger, actions, templateHref = "/
               ) : (
                 <table className="w-full min-w-[40rem] text-left text-body-sm">
                   <caption className="sr-only">Pratinjau hasil validasi impor</caption>
-                  <thead className="sticky top-0 bg-gray-50 text-caption text-fg-muted">
+                  <thead className="sticky top-0 z-10 bg-gray-50 text-caption text-fg-muted">
                     <tr>
                       <th scope="col" className="px-3 py-2 font-semibold">Baris</th>
                       <th scope="col" className="px-3 py-2 font-semibold">Nama</th>

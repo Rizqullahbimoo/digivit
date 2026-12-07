@@ -289,7 +289,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/pesa
         </div>
 
         <div className="flex flex-col gap-6">
-          <Card className="lg:sticky lg:top-20">
+          <Card>
             <CardHeader>
               <CardTitle>Tindakan</CardTitle>
               <CardDescription>{ORDER_STATUS[order.status].description}.</CardDescription>

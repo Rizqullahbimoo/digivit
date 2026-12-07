@@ -111,15 +111,13 @@ export function OrdersTable({ orders, initialStatus }: { orders: OrderListItem[]
         )}
         mobileCard={(o) => (
           <Link href={`/admin/pesanan/${o.id}`} className="focus-ring flex flex-col gap-2 rounded-card">
-            <span className="flex items-start justify-between gap-2">
-              <span className="flex flex-col">
-                <span className="flex items-center gap-2 text-body-sm font-semibold text-navy-900">
-                  {o.orderNumber}
-                  {o.isNew ? <Badge tone="gold" dot>Baru</Badge> : null}
-                </span>
-                <span className="text-body-sm font-medium text-fg">{o.eventDetails.name}</span>
-              </span>
+            <span className="flex flex-wrap items-center gap-2">
               <OrderStatusBadge status={o.status} />
+              {o.isNew ? <Badge tone="gold" dot>Baru</Badge> : null}
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="text-body-sm font-semibold tabular-nums text-navy-900">{o.orderNumber}</span>
+              <span className="text-body-sm font-medium text-fg">{o.eventDetails.name}</span>
             </span>
             <span className="text-caption text-fg-muted">
               {o.client.name} · {formatDate(new Date(o.eventDetails.startsAt), o.eventDetails.timezone)}, {formatTime(new Date(o.eventDetails.startsAt), o.eventDetails.timezone)}
