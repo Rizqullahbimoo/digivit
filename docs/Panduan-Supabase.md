@@ -51,6 +51,14 @@ Menu **Project Settings → API Keys** (atau **Data API**):
 | Publishable key (`sb_publishable_…`), atau `anon` `public` | `NEXT_PUBLIC_SUPABASE_ANON_KEY=` |
 | Secret key (`sb_secret_…`), atau `service_role` | `SUPABASE_SERVICE_ROLE_KEY=` |
 
+Tambahan (Tahap 6, data pesanan & acara): koneksi database langsung.
+
+| Di Supabase | Isi ke `.env.local` |
+|---|---|
+| Tombol **Connect** (atas dashboard) → **Transaction pooler** → URI (port **6543**), ganti `[YOUR-PASSWORD]` dengan database password project | `DATABASE_URL=` |
+
+Cek koneksinya: `node --env-file=.env.local scripts/cek-database.mjs` (tidak menampilkan kunci). Biarkan `DATA_STORE` kosong/`demo` sampai tim menyatakan semua bagian siap.
+
 Caranya: salin `.env.example` menjadi `.env.local` di folder proyek, isi tiga baris di atas, simpan.
 `.env.local` sudah diabaikan Git, jadi tidak ikut ke GitHub.
 

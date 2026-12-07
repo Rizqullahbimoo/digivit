@@ -14,6 +14,7 @@ urutan kerja → instruksi founder per tahap. Konflik lain: catat dan tanyakan k
 - Rencana (belum dipasang): Supabase (Postgres, Auth, Storage privat, Realtime, region Singapura), Vercel, Midtrans, WhatsApp Cloud API, Resend
 - Terpasang (Tahap 2): Zod 4 (validasi), ExcelJS (impor/ekspor), @react-pdf/renderer (PDF laporan), qrcode (PNG QR), Vitest
 - Terpasang (Tahap 3): nanoid (kode tamu), jsqr (cadangan pemindai QR bila `BarcodeDetector` tidak ada)
+- Terpasang (Tahap 6): @supabase/supabase-js, @supabase/ssr, postgres 4.2.0 (postgres.js, versi dikunci)
 - Rencana: Playwright
 
 ## Perintah
@@ -54,6 +55,7 @@ urutan kerja → instruksi founder per tahap. Konflik lain: catat dan tanyakan k
 - Supabase (Tahap 6): `supabase/migrations/` skema + RLS + bucket privat (file baru untuk setiap perubahan, jangan edit yang sudah diterapkan); `supabase/tests/rls.test.ts` uji RLS di PGlite (Postgres WASM, ikut `npm test`); `lib/data/supabase-schema.test.ts` cek status SQL = `lib/status.ts`; `supabase/admin-pertama.sql` vendor + admin pertama; langkah setup di `docs/Panduan-Supabase.md`
 - Login admin (Tahap 6b): `proxy.ts` (Next 16, pengganti middleware) menyegarkan sesi Supabase & menolak tamu tanpa sesi di `/admin` + `/api/admin`; `lib/auth.ts` `requireAdmin()` = sesi `getClaims()` + baris `admin_users` (dipanggil di layout panel, setiap fungsi `lib/data/repo.ts`, server action, route handler); `lib/actions/admin-auth.ts` masuk/keluar; `lib/supabase/{env,server}.ts`. Tanpa env Supabase = mode DEMO
 - Data ke Supabase per bagian (Tahap 6c+): modul `lib/data/*-store.ts` memilih Supabase (bila env ada) atau DEMO. Bagian 1: `lib/data/vendor-store.ts` paket & pengaturan vendor (admin pakai sesi → RLS; katalog/form pakai RLS publik paket aktif; identitas usaha untuk portal klien/link tamu/invoice lewat `lib/supabase/service.ts` service role di server), konversi baris di `lib/data/vendor-rows.ts`. Data lain masih DEMO di `mock-db`
+- Akses Postgres langsung (Tahap 6, keputusan founder 2026-12-07): `lib/db/` antarmuka `Q`/`Database`, `postgres.ts` (postgres.js ke pooler `DATABASE_URL`, `prepare:false`), `scope.ts` `withIdentity` (transaksi + `set local role` + klaim JWT → RLS berlaku), `index.ts` `asAdmin`/`asClientUser`/`asService` + saklar `supabaseStoreEnabled()` (`DATA_STORE=supabase`, dinyalakan sekaligus setelah bagian 2–7 siap). Tes lapisan data ke PGlite lewat `supabase/tests/harness.ts` (`createTestPostgres`, `pgliteDatabase`, `setDatabaseForTests`). Cek koneksi: `scripts/cek-database.mjs`
 - Rencana: `app/api/webhooks/whatsapp`
 
 ## Aturan yang tidak boleh dilanggar
