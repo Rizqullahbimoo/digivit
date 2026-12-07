@@ -1,51 +1,68 @@
 "use client";
 
 import { Eye, EyeOff } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Banner } from "@/components/ui/state";
+import { signInAdmin, type AdminSignInState } from "@/lib/actions/admin-auth";
 
 /**
- * Tampilan login (PRD A1). DEMO: belum ada autentikasi — tombol langsung membuka dashboard.
- * Saat Supabase Auth dipasang, pesan galat harus umum ("Email atau kata sandi salah").
+ * Login admin (PRD A1) lewat Supabase Auth. Pesan galat sengaja umum.
+ * Mode DEMO (Supabase belum dikonfigurasi): tombol langsung membuka dashboard.
  */
-export function LoginForm() {
-  const router = useRouter();
+export function LoginForm({ demo, next, notice }: { demo: boolean; next: string; notice: string | null }) {
   const [show, setShow] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [state, action, pending] = useActionState<AdminSignInState, FormData>(signInAdmin, { error: null, email: "" });
+
   return (
-    <form
-      className="mt-6 flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setBusy(true);
-        router.push("/admin");
-      }}
-    >
-      <Banner tone="warning" title="Mode DEMO">
-        Login belum tersambung. Isian apa pun langsung membuka dashboard.
-      </Banner>
-      <Field label="Email">
-        <Input type="email" name="email" autoComplete="username" inputMode="email" placeholder="admin@contoh.id" />
+    <form action={action} className="mt-6 flex flex-col gap-5" noValidate>
+      <input type="hidden" name="lanjut" value={next} />
+      {demo ? (
+        <Banner tone="warning" title="Mode DEMO">
+          Supabase belum dikonfigurasi. Isian apa pun langsung membuka dashboard.
+        </Banner>
+      ) : null}
+      {state.error ? (
+        <Banner tone="danger">
+          {state.error}
+        </Banner>
+      ) : notice ? (
+        <Banner tone="info">{notice}</Banner>
+      ) : null}
+      <Field label="Email" required={!demo}>
+        <Input
+          type="email"
+          name="email"
+          autoComplete="username"
+          inputMode="email"
+          placeholder="admin@contoh.id"
+          defaultValue={state.email}
+          required={!demo}
+        />
       </Field>
-      <Field label="Kata sandi">
+      <Field label="Kata sandi" required={!demo}>
         <Input
           type={show ? "text" : "password"}
           name="password"
           autoComplete="current-password"
+          required={!demo}
           trailing={
-            <button type="button" onClick={() => setShow((s) => !s)} className="focus-ring -mr-2 flex size-11 items-center justify-center rounded-button text-fg-muted hover:text-fg" aria-label={show ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}>
+            <button
+              type="button"
+              onClick={() => setShow((s) => !s)}
+              className="focus-ring -mr-2 flex size-11 items-center justify-center rounded-button text-fg-muted hover:text-fg"
+              aria-label={show ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+            >
               {show ? <EyeOff /> : <Eye />}
             </button>
           }
         />
       </Field>
-      <Button type="submit" fullWidth size="lg" loading={busy} loadingText="Masuk…">
+      <Button type="submit" fullWidth size="lg" loading={pending} loadingText="Masuk…">
         Masuk
       </Button>
-      <p className="text-center text-body-sm text-fg-muted">Lupa kata sandi? Tersedia setelah login tersambung.</p>
+      <p className="text-center text-body-sm text-fg-muted">Lupa kata sandi? Hubungi pemilik akun Digivit untuk mengatur ulang.</p>
     </form>
   );
 }

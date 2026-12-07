@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { AdminShell } from "@/components/admin/shell";
 import { NotificationMenu } from "@/components/admin/notification-menu";
 import { getDashboard, getNavCounts } from "@/lib/data/repo";
+import { requireAdmin } from "@/lib/auth";
 import { formatRupiah } from "@/lib/format";
+import { PageLoading } from "@/components/ui/state";
 
 export const metadata: Metadata = {
   title: { default: "Admin", template: "%s · Admin Digivit" },
@@ -12,7 +14,21 @@ export const metadata: Metadata = {
 
 export default function AdminPanelLayout({ children }: LayoutProps<"/admin">) {
   return (
+    <Suspense fallback={<PageLoading label="Memeriksa akses admin…" className="min-h-dvh flex-1" />}>
+      <AdminGate>{children}</AdminGate>
+    </Suspense>
+  );
+}
+
+/**
+ * Konten panel (termasuk badge & notifikasi) baru dirender setelah sesi admin sah.
+ * proxy.ts hanya memastikan ada sesi; akun non-admin (mis. klien) ditolak di sini.
+ */
+async function AdminGate({ children }: { children: ReactNode }) {
+  const admin = await requireAdmin();
+  return (
     <AdminShell
+      account={{ name: admin.name, email: admin.email, demo: admin.demo }}
       badges={{
         orders: (
           <Suspense fallback={null}>

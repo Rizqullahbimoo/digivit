@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AdminPage } from "@/components/admin/page-header";
@@ -8,6 +9,7 @@ import { APP_HOST } from "@/lib/links";
 export const metadata: Metadata = { title: "Antrian Kirim" };
 
 export default async function EventSendQueuePage({ params }: PageProps<"/admin/acara/[id]/antrian">) {
+  await requireAdmin();
   const { id } = await params;
   const board = await getQueueBoard(id);
   if (!board) notFound();

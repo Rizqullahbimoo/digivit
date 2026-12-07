@@ -5,6 +5,7 @@ import { localDateKey } from "@/lib/domain/dates";
 import { attendanceSummary } from "@/lib/domain/guests";
 import { isUnpaidNearEvent } from "@/lib/domain/payments";
 import type { Client } from "@/lib/domain/types";
+import { requireAdmin } from "@/lib/auth";
 import { expireOverdueOrders } from "./client-portal";
 import { db } from "./mock-db";
 
@@ -21,20 +22,29 @@ import { db } from "./mock-db";
  * Waktu request di server. Halaman memanggil ini (bukan Date.now() langsung) setelah
  * data dibaca, sehingga render tetap murni dan waktu konsisten dalam satu request.
  */
+/**
+ * Setiap pembacaan admin memeriksa sesi admin di sini (dekat data), bukan hanya di layout:
+ * pada navigasi sisi klien layout tidak dirender ulang. requireAdmin() di-cache per request.
+ */
+async function adminRead() {
+  await connection();
+  await requireAdmin();
+}
+
 export async function getRequestTime() {
   await connection();
   return Date.now();
 }
 
 export async function getSettings() {
-  await connection();
+  await adminRead();
   return structuredClone(db().settings);
 }
 
 /* ---------------- Pesanan ---------------- */
 
 export async function listOrders() {
-  await connection();
+  await adminRead();
   expireOverdueOrders();
   const d = db();
   return d.orders
@@ -49,7 +59,7 @@ export async function listOrders() {
 export type OrderListItem = Awaited<ReturnType<typeof listOrders>>[number];
 
 export async function getOrderDetail(id: string) {
-  await connection();
+  await adminRead();
   expireOverdueOrders();
   const d = db();
   const order = d.orders.find((o) => o.id === id);
@@ -86,7 +96,7 @@ function eventStats(eventId: string) {
 }
 
 export async function listEvents() {
-  await connection();
+  await adminRead();
   const d = db();
   return d.events
     .map((e) => ({
@@ -101,7 +111,7 @@ export async function listEvents() {
 export type EventListItem = Awaited<ReturnType<typeof listEvents>>[number];
 
 export async function getEventHeader(id: string) {
-  await connection();
+  await adminRead();
   const d = db();
   const event = d.events.find((e) => e.id === id);
   if (!event) return null;
@@ -112,7 +122,7 @@ export async function getEventHeader(id: string) {
 }
 
 export async function getEventBundle(id: string) {
-  await connection();
+  await adminRead();
   const d = db();
   const event = d.events.find((e) => e.id === id);
   if (!event) return null;
@@ -146,7 +156,7 @@ export type EventBundle = NonNullable<Awaited<ReturnType<typeof getEventBundle>>
 /* ---------------- Pembayaran ---------------- */
 
 export async function listPayments() {
-  await connection();
+  await adminRead();
   expireOverdueOrders();
   const d = db();
   return d.payments
@@ -168,14 +178,14 @@ export type PaymentListItem = Awaited<ReturnType<typeof listPayments>>[number];
 /* ---------------- Klien ---------------- */
 
 export async function listClients() {
-  await connection();
+  await adminRead();
   return structuredClone(db().clients.map(publicClient)).sort((a, b) => a.name.localeCompare(b.name, "id"));
 }
 
 /* ---------------- Paket ---------------- */
 
 export async function listPackages() {
-  await connection();
+  await adminRead();
   const d = db();
   return structuredClone(d.packages)
     .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -185,7 +195,7 @@ export async function listPackages() {
 /* ---------------- Dashboard ---------------- */
 
 export async function getDashboard() {
-  await connection();
+  await adminRead();
   expireOverdueOrders();
   const d = db();
   const now = new Date();
@@ -238,7 +248,7 @@ export async function getDashboard() {
 
 /** Jumlah untuk lencana navigasi. */
 export async function getNavCounts() {
-  await connection();
+  await adminRead();
   expireOverdueOrders();
   const d = db();
   return {
@@ -250,7 +260,7 @@ export async function getNavCounts() {
 /* ---------------- Ringkasan lintas acara ---------------- */
 
 export async function listInvitationOverview() {
-  await connection();
+  await adminRead();
   const d = db();
   return d.events.map((e) => ({
     event: e,

@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import type { Metadata } from "next";
 import { EventIndex } from "@/components/admin/event-index";
 import { AdminPage, DemoTag, PageHeader } from "@/components/admin/page-header";
@@ -7,6 +8,7 @@ import { listSendQueueOverview } from "@/lib/data/send-queue-repo";
 export const metadata: Metadata = { title: "Antrian Kirim" };
 
 export default async function SendQueueIndexPage() {
+  await requireAdmin();
   const rows = await listSendQueueOverview();
   return (
     <AdminPage>

@@ -9,9 +9,11 @@ import { LogoMark, Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { signOutAdmin } from "@/lib/actions/admin-auth";
 import { ADMIN_NAV, isActive } from "./nav";
 
 type Badges = Partial<Record<"orders" | "payments", ReactNode>>;
+export type AdminAccount = { name: string; email: string; demo: boolean };
 
 /**
  * Kerangka panel admin (prompt desain 8.1 & 8.9):
@@ -19,11 +21,13 @@ type Badges = Partial<Record<"orders" | "payments", ReactNode>>;
  */
 export function AdminShell({
   children,
+  account,
   badges,
   notifications,
   today,
 }: {
   children: ReactNode;
+  account: AdminAccount;
   badges: Badges;
   notifications: ReactNode;
   today: ReactNode;
@@ -90,7 +94,7 @@ export function AdminShell({
           <div className="ml-auto flex items-center gap-1 sm:gap-2">
             <div className="hidden text-right xl:block">{today}</div>
             {notifications}
-            <ProfileMenu />
+            <ProfileMenu account={account} />
           </div>
         </header>
 
@@ -201,7 +205,15 @@ function GlobalSearch() {
   );
 }
 
-function ProfileMenu() {
+function ProfileMenu({ account }: { account: AdminAccount }) {
+  const initials =
+    account.name
+      .replace(/(.*?)/g, "")
+      .trim()
+      .split(/s+/)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() ?? "")
+      .join("") || "AD";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -211,14 +223,14 @@ function ProfileMenu() {
           className="focus-ring flex size-11 items-center justify-center rounded-full"
         >
           <span aria-hidden className="flex size-9 items-center justify-center rounded-full bg-navy-900 text-body-sm font-semibold text-white">
-            AD
+            {initials}
           </span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuLabel>
-          <span className="block text-body-sm font-semibold text-fg">Admin Digivit</span>
-          <span className="block text-caption font-normal text-fg-muted">Akun DEMO</span>
+          <span className="block truncate text-body-sm font-semibold text-fg">{account.name}</span>
+          <span className="block truncate text-caption font-normal text-fg-muted">{account.demo ? "Akun DEMO" : account.email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
@@ -227,11 +239,13 @@ function ProfileMenu() {
             Pengaturan
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href="/admin/masuk">
-            <LogOut />
-            Keluar
-          </Link>
+        <DropdownMenuItem
+          onSelect={() => {
+            void signOutAdmin();
+          }}
+        >
+          <LogOut />
+          Keluar
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

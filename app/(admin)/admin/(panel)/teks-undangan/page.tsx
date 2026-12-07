@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import type { Metadata } from "next";
 import { AdminPage, DemoTag, PageHeader } from "@/components/admin/page-header";
 import { TemplateManager } from "@/components/admin/send-queue/template-manager";
@@ -7,6 +8,7 @@ import { APP_HOST } from "@/lib/links";
 export const metadata: Metadata = { title: "Teks Undangan" };
 
 export default async function MessageTemplatesPage() {
+  await requireAdmin();
   const templates = await listMessageTemplates();
   return (
     <AdminPage>
