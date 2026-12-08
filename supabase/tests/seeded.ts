@@ -13,7 +13,7 @@ import { createTestPostgres, pgliteDatabase } from "./harness";
  * mengatur DATA_STORE=supabase (vi.stubEnv) sebelum memanggil.
  */
 
-export const PERSISTED = TABLES.filter((t) => !t.noTable && !t.pendingStorage);
+export const PERSISTED = TABLES.filter((t) => !t.noTable);
 
 /** Id DEMO (mis. "order_0001") → UUID, konsisten di seluruh data (termasuk isi JSON). */
 export function withUuids(src: MockDb): MockDb {

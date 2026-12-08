@@ -6,8 +6,6 @@
 import { DEMO_CLIENT_PASSWORD, DEMO_USHER_TOKEN, DEMO_WALKIN_TOKEN } from "@/config/demo";
 import { hashPassword } from "@/lib/domain/password";
 import { DEMO_PACKAGES } from "@/config/demo";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { generateAccessToken, generateGuestCode, generateInvitationSlug, hashPin } from "@/lib/domain/codes";
 import { endOfLocalDay } from "@/lib/domain/dates";
 import { computeDp, settlementDueDates } from "@/lib/domain/payments";
@@ -29,20 +27,6 @@ import type { MockDb } from "./mock-db";
 
 const H = 3600_000;
 
-/** Foto DEMO dari public/demo/foto (dibuat scripts/generate-demo-photos.mjs). Dibaca sekali. */
-const demoPhotoCache = new Map<string, string>();
-function demoPhoto(file: string) {
-  let b = demoPhotoCache.get(file);
-  if (!b) {
-    try {
-      b = readFileSync(path.join(process.cwd(), "public", "demo", "foto", `${file}.webp`)).toString("base64");
-    } catch {
-      b = "";
-    }
-    demoPhotoCache.set(file, b);
-  }
-  return b;
-}
 const D = 24 * H;
 
 /** PRNG deterministik agar data demo stabil antar restart. */
@@ -190,7 +174,6 @@ export function buildSeed(now: Date): MockDb {
     guests: [],
     rsvps: [],
     checkins: [],
-    photos: [],
     ushers: [],
     clientAccess: [],
     invitations: [],
@@ -559,7 +542,7 @@ export function buildSeed(now: Date): MockDb {
         maxCompanions: ev.settings.defaultCompanions,
         source: "invited",
         consentAt: null,
-        photoId: null,
+        photoPath: null,
         notes: null,
         createdAt: iso(created),
         updatedAt: iso(created),
@@ -639,7 +622,7 @@ export function buildSeed(now: Date): MockDb {
           maxCompanions: 0,
           source: "walkin",
           consentAt: iso(t),
-          photoId: null,
+          photoPath: null,
           notes: null,
           createdAt: iso(t),
           updatedAt: iso(t),
@@ -697,7 +680,7 @@ export function buildSeed(now: Date): MockDb {
     const order = db.orders.find((o) => o.id === ev.orderId);
     const photo = (file: string) => {
       const pid = id("oph");
-      db.orderPhotos.push({ id: pid, clientId: order?.clientId ?? "", orderId: order?.id ?? null, draftId: null, mime: "image/webp", dataBase64: demoPhoto(file), createdAt: ev.createdAt });
+      db.orderPhotos.push({ id: pid, clientId: order?.clientId ?? "", orderId: order?.id ?? null, draftId: null, mime: "image/webp", storagePath: `demo/${pid}/${file}.webp` /* DEMO: dibaca dari public/demo/foto (lib/storage/files.ts) */, createdAt: ev.createdAt });
       return pid;
     };
     const cover = photo(corporate ? "sampul-gedung" : s.template === "floral-rustic" ? "sampul-taman" : "sampul-hangat");

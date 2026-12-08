@@ -16,7 +16,7 @@ export default async function EventCheckinPage({ params }: PageProps<"/admin/aca
   const rows = b.checkins
     .map((c) => {
       const g = guestById.get(c.guestId);
-      return { ...c, guestName: g?.name ?? "Tamu dihapus", institution: g?.institution ?? null, source: g?.source ?? "invited", usher: c.usherAccessId ? usherById.get(c.usherAccessId) ?? "Usher" : "Form walk-in", hasPhoto: Boolean(g?.photoId) };
+      return { ...c, guestName: g?.name ?? "Tamu dihapus", institution: g?.institution ?? null, source: g?.source ?? "invited", usher: c.usherAccessId ? usherById.get(c.usherAccessId) ?? "Usher" : "Form walk-in", hasPhoto: Boolean(g?.photoPath) };
     })
     .sort((a, z) => z.checkedInAt.localeCompare(a.checkedInAt));
   return (

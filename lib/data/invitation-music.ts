@@ -1,13 +1,15 @@
 import "server-only";
+import { fileResponse, SIGNED_URL_TTL } from "@/lib/storage/files";
 import { MUSIC_TITLE_MAX, titleFromFileName, type AudioKind } from "@/lib/domain/audio";
 import { db } from "./mock-db";
 import { audit, newId, now } from "./mutations";
+import { stageFile } from "./unit-files";
 
 /**
  * Musik latar unggahan admin per acara (keputusan founder 2026-12-06: dipakai bila klien
  * meminta musik; admin yang memasukkan file; SATU file per acara, diputar berulang).
  * Unggahan baru MENGGANTI file lama (undangan yang memakai file lama ikut pindah ke file baru).
- * DEMO: base64 di memori; produksi: bucket privat.
+ * Isi file di bucket privat `invitation-music` (DEMO: memori), lihat lib/storage/files.ts.
  */
 type Result<T = undefined> = { ok: true; data?: T } | { ok: false; reason: string };
 
@@ -21,7 +23,7 @@ export function addEventMusic(eventId: string, input: { title: string; fileName:
   const d = db();
   if (!d.events.some((e) => e.id === eventId)) return { ok: false, reason: "Acara tidak ditemukan." };
   const title = (input.title.trim() || titleFromFileName(input.fileName)).slice(0, MUSIC_TITLE_MAX);
-  const file = { id: newId("mus"), eventId, title, mime: input.kind.mime, size: input.bytes.byteLength, dataBase64: Buffer.from(input.bytes).toString("base64"), uploadedBy: adminName, createdAt: now() };
+  const file = { id: newId("mus"), eventId, title, mime: input.kind.mime, size: input.bytes.byteLength, storagePath: stageFile("invitation-music", eventId, input.bytes, input.kind.mime), uploadedBy: adminName, createdAt: now() };
   const old = d.invitationMusic.filter((f) => f.eventId === eventId);
   d.invitationMusic = [...d.invitationMusic.filter((f) => f.eventId !== eventId), file];
   const inv = d.invitations.find((i) => i.eventId === eventId);
@@ -71,8 +73,7 @@ export function musicMeta(musicId: string | null) {
   return f ? { id: f.id, title: f.title } : null;
 }
 
-export function audioResponse(f: { mime: string; dataBase64: string }, cache: string) {
-  return new Response(new Uint8Array(Buffer.from(f.dataBase64, "base64")), {
-    headers: { "Content-Type": f.mime, "Cache-Control": cache, "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex" },
-  });
+/** Respons musik (route sudah memeriksa akses): signed URL berumur pendek / isi file DEMO. */
+export function audioResponse(f: { mime: string; storagePath: string }, cache: string) {
+  return fileResponse({ bucket: "invitation-music", path: f.storagePath, mime: f.mime }, { ttl: SIGNED_URL_TTL.music, cache, noindex: true });
 }

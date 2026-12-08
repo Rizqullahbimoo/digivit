@@ -1,3 +1,4 @@
+import type { FileBucket } from "@/lib/storage/files";
 import type { MockDb } from "./mock-db";
 
 /**
@@ -23,9 +24,9 @@ export type TableSpec = {
   vendorColumn?: boolean;
   /** Hanya boleh ditambah (audit). */
   insertOnly?: boolean;
-  /** File belum dipindah ke Supabase Storage: tidak dimuat, dan perubahan ditolak. */
-  pendingStorage?: true;
-  /** Koleksi tanpa tabel (pindah ke Supabase Auth/Storage di bagian berikutnya). */
+  /** Kolom path file di bucket Storage: file baris yang dihapus/diganti ikut dihapus setelah commit. */
+  file?: { column: string; bucket: FileBucket };
+  /** Koleksi tanpa tabel (pindah ke Supabase Auth di bagian berikutnya). */
   noTable?: true;
 };
 
@@ -37,22 +38,21 @@ export const TABLES: TableSpec[] = [
   { key: "orderDrafts", table: "order_drafts", pk: ["id"] },
   { key: "orders", table: "orders", pk: ["id"] },
   { key: "orderLogs", table: "order_status_logs", pk: ["id"] },
-  { key: "orderPhotos", table: "order_photos", pk: ["id"], pendingStorage: true },
+  { key: "orderPhotos", table: "order_photos", pk: ["id"], file: { column: "storage_path", bucket: "order-photos" } },
   { key: "payments", table: "payments", pk: ["id"] },
-  { key: "paymentProofs", table: "payment_proofs", pk: ["id"], pendingStorage: true },
+  { key: "paymentProofs", table: "payment_proofs", pk: ["id"], file: { column: "storage_path", bucket: "payment-proofs" } },
   { key: "gatewayTransactions", table: "gateway_transactions", pk: ["id"] },
   { key: "processedNotifications", table: "processed_notifications", pk: ["key"] },
   { key: "invoices", table: "invoices", pk: ["id"] },
   { key: "events", table: "events", pk: ["id"] },
   { key: "categories", table: "guest_categories", pk: ["id"] },
-  // Foto selfie walk-in: photoId disimpan di photo_path sampai file pindah ke Storage (bagian 5).
-  { key: "guests", table: "guests", pk: ["id"], rename: { photoId: "photo_path" } },
+  { key: "guests", table: "guests", pk: ["id"], file: { column: "photo_path", bucket: "guest-photos" } },
   { key: "rsvps", table: "rsvps", pk: ["guest_id"] },
   { key: "ushers", table: "usher_access", pk: ["id"] },
   { key: "clientAccess", table: "client_access", pk: ["id"] },
   { key: "checkins", table: "checkins", pk: ["id"] },
   { key: "invitations", table: "invitations", pk: ["id"] },
-  { key: "invitationMusic", table: "invitation_music", pk: ["id"], pendingStorage: true },
+  { key: "invitationMusic", table: "invitation_music", pk: ["id"], file: { column: "storage_path", bucket: "invitation-music" } },
   { key: "invitationOpens", table: "invitation_opens", pk: ["guest_id"] },
   { key: "messageTemplates", table: "message_templates", pk: ["id"], vendorColumn: true, drop: ["vendor_id"] },
   { key: "broadcasts", table: "broadcasts", pk: ["id"] },
@@ -61,7 +61,6 @@ export const TABLES: TableSpec[] = [
   { key: "sendLogs", table: "send_logs", pk: ["id"] },
   { key: "dailyUnlocks", table: "daily_limit_unlocks", pk: ["client_key", "date"], drop: ["id"] },
   { key: "audit", table: "audit_logs", pk: ["id"], vendorColumn: true, drop: ["vendor_id"], insertOnly: true },
-  { key: "photos", table: "", pk: [], noTable: true },
   { key: "passwordResets", table: "", pk: [], noTable: true },
 ];
 

@@ -6,6 +6,7 @@ import { walkinFieldErrors, walkinSchema, type WalkinDraft } from "@/lib/domain/
 import type { GuestSummary, ManifestGuest, SyncOp, SyncResult, UsherManifest } from "@/lib/usher/protocol";
 import { db } from "./mock-db";
 import { audit, insertGuest, newId, now } from "./mutations";
+import { stageFile } from "./unit-files";
 
 /**
  * Check-in & walk-in di basis data DEMO (PRD M4, M5, 9.4). Aturan ada di lib/domain/checkin.ts;
@@ -165,10 +166,8 @@ export function recordWalkin(event: DigivitEvent, input: WalkinDraft, p: { ref: 
   // Tamu walk-in tidak punya RSVP.
   d.rsvps = d.rsvps.filter((r) => r.guestId !== guest.id);
   if (v.photo) {
-    const comma = v.photo.indexOf(",");
-    const photo = { id: newId("foto"), guestId: guest.id, mime: v.photo.slice(5, v.photo.indexOf(";")), dataBase64: v.photo.slice(comma + 1), createdAt: now() };
-    d.photos.push(photo);
-    guest.photoId = photo.id;
+    const mime = v.photo.slice(5, v.photo.indexOf(";"));
+    guest.photoPath = stageFile("guest-photos", event.id, Buffer.from(v.photo.slice(v.photo.indexOf(",") + 1), "base64"), mime);
   }
   const checkin = insertCheckin(event, guest, { at, offline: p.offline, method: "walkin_form", actor: p.actor, ref: p.ref, companions: null, status: "valid" });
   audit({ eventId: event.id, actor: p.actor.usher?.label ?? SELF_WALKIN_LABEL, action: "walkin_recorded", summary: `Walk-in "${guest.name}" tercatat${p.offline ? " (offline)" : ""}.` });

@@ -434,6 +434,8 @@ export function deleteEvent(id: string, adminName: string): Result {
   d.ushers = d.ushers.filter((u) => u.eventId !== id);
   d.clientAccess = d.clientAccess.filter((c) => c.eventId !== id);
   d.invitations = d.invitations.filter((i) => i.eventId !== id);
+  // Baris musik dibuang di sini juga (bukan hanya cascade database) agar filenya ikut dihapus dari Storage.
+  d.invitationMusic = d.invitationMusic.filter((m) => m.eventId !== id);
   audit({ eventId: null, actor: adminName, action: "event_deleted", summary: `Acara "${ev.name}" dihapus beserta ${guestIds.size} tamu.` });
   return { ok: true };
 }
@@ -446,7 +448,7 @@ export function insertGuest(eventId: string, g: GuestInput, source: Guest["sourc
   const d = db();
   let code = generateGuestCode();
   while (d.guests.some((x) => x.code === code)) code = generateGuestCode();
-  const guest: Guest = { id: newId("gst"), eventId, code, source, consentAt: null, photoId: null, createdAt: now(), updatedAt: now(), ...g };
+  const guest: Guest = { id: newId("gst"), eventId, code, source, consentAt: null, photoPath: null, createdAt: now(), updatedAt: now(), ...g };
   d.guests.push(guest);
   d.rsvps.push({ guestId: guest.id, status: "pending", companions: 0, respondedAt: null, message: null });
   syncGuestToQueue(guest.id, "insert"); // F-WAQ-20: tamu susulan masuk Antrian Kirim

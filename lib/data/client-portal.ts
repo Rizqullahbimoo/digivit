@@ -11,6 +11,7 @@ import { TEMPLATES } from "@/lib/domain/templates";
 import type { Client, DraftGuest, Order, OrderFormDraftData, Payment } from "@/lib/domain/types";
 import { getPaymentGateway } from "@/lib/payments/gateway";
 import { db } from "./mock-db";
+import { stageFile } from "./unit-files";
 import { getActivePackage } from "./vendor-store";
 import { audit, createDpBill, deleteGuest, insertGuest, markPaymentPaid, newId, now, setOrderStatus, stopOrder, updateGuest, type GuestInput } from "./mutations";
 
@@ -156,7 +157,8 @@ export function addDraftPhoto(clientId: string, draftId: string, mime: string, d
   if (!draft) return { ok: false, reason: "Simpan draf terlebih dahulu." };
   if (draft.data.photoIds.length >= MAX_ORDER_PHOTOS) return { ok: false, reason: `Maksimal ${MAX_ORDER_PHOTOS} foto.` };
   const id = newId("oph");
-  d.orderPhotos.push({ id, clientId, orderId: null, draftId, mime, dataBase64, createdAt: now() });
+  const storagePath = stageFile("order-photos", clientId, Buffer.from(dataBase64, "base64"), mime);
+  d.orderPhotos.push({ id, clientId, orderId: null, draftId, mime, storagePath, createdAt: now() });
   draft.data.photoIds.push(id);
   return { ok: true, data: { photoId: id } };
 }
@@ -342,7 +344,8 @@ export function uploadPaymentProof(clientId: string, paymentId: string, mime: st
   if (["cancelled", "rejected", "expired"].includes(order.status)) return { ok: false, reason: "Pesanan ini sudah tidak aktif." };
   const d = db();
   d.paymentProofs = d.paymentProofs.filter((x) => x.paymentId !== p.id);
-  d.paymentProofs.push({ id: newId("prf"), paymentId: p.id, mime, dataBase64, createdAt: now() });
+  const storagePath = stageFile("payment-proofs", order.id, Buffer.from(dataBase64, "base64"), mime);
+  d.paymentProofs.push({ id: newId("prf"), paymentId: p.id, mime, storagePath, createdAt: now() });
   p.method = "qris_static";
   p.proofUploaded = true;
   p.status = "awaiting_verification";

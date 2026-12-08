@@ -7,6 +7,7 @@ import { expireOverdueOrders } from "./client-portal";
 import { db, type MockDb } from "./mock-db";
 import { TABLES, fromRow, rowKey, toRow, type Row, type TableSpec } from "./tables";
 import { unitStorage } from "./unit-context";
+import { removeFiles, takeStaged, uploadStaged, type FileRef } from "./unit-files";
 import { packageFromRow, settingsFromRow, type PackageRow, type VendorSettingsRow } from "./vendor-rows";
 
 /**
@@ -43,8 +44,11 @@ export async function runUnit<T>(who: UnitIdentity, fn: () => T | Promise<T>): P
   const identity: DbIdentity = who.kind === "admin" ? { role: "authenticated", sub: who.admin.id } : { role: "service_role" };
 
   for (let attempt = 1; ; attempt++) {
+    // File baru unit ini (diunggah sebelum commit) dan file lama yang dilepas (dihapus setelah commit).
+    let uploaded: FileRef[] = [];
+    let released: FileRef[] = [];
     try {
-      return await withIdentity(
+      const result = await withIdentity(
         currentDatabase(),
         identity,
         async (q) => {
@@ -53,13 +57,27 @@ export async function runUnit<T>(who: UnitIdentity, fn: () => T | Promise<T>): P
           const vendorId = who.kind === "admin" ? who.admin.vendorId : await firstVendorId(q);
           const ws = await loadWorkingSet(q, vendorId);
           const before = snapshot(ws, vendorId);
-          const result = await unitStorage.run(ws, fn);
-          if (await writeChanges(q, before, ws, vendorId)) generation++;
+          let result: T;
+          try {
+            result = await unitStorage.run(ws, fn);
+          } catch (e) {
+            takeStaged(ws);
+            throw e;
+          }
+          const files = takeStaged(ws);
+          const written = await writeChanges(q, before, ws, vendorId);
+          released = releasedFiles(before, ws, vendorId);
+          uploaded = await uploadStaged(files);
+          if (written) generation++;
           return result;
         },
         { isolation: "repeatable read" },
       );
+      await removeFiles(released);
+      return result;
     } catch (e) {
+      // Transaksi batal: file yang sudah terunggah tidak ditunjuk baris mana pun.
+      await removeFiles(uploaded);
       if (attempt >= MAX_ATTEMPTS || !isRetryable(e)) throw e;
       await new Promise((r) => setTimeout(r, 15 * attempt + Math.random() * 40));
     }
@@ -137,7 +155,7 @@ export const SERVICE_READER = SERVICE;
 
 /* ------------------------------ Muat ------------------------------ */
 
-const LOADED = TABLES.filter((t) => !t.noTable && !t.pendingStorage);
+const LOADED = TABLES.filter((t) => !t.noTable);
 
 const LOAD_SQL = `select jsonb_build_object(
   ${LOADED.map((t) => `'${t.key}', (select coalesce(jsonb_agg(to_jsonb(x) - 'ord' order by x.ord), '[]'::jsonb) from public.${t.table} x)`).join(",\n  ")},
@@ -210,12 +228,25 @@ export function planChanges(before: Snapshot, ws: MockDb, vendorId: string): Pla
     }
     for (const [k, row] of old) if (!now.has(k)) plan.deletes.push(row);
     const changed = plan.inserts.length + plan.updates.length + plan.deletes.length;
-    if (changed && (spec.noTable || spec.pendingStorage)) {
-      throw new Error(`Data "${spec.key}" belum bisa disimpan di Supabase (file/akun dipindah di bagian berikutnya).`);
+    if (changed && spec.noTable) {
+      throw new Error(`Data "${spec.key}" belum bisa disimpan di Supabase (akun dipindah di bagian berikutnya).`);
     }
     if (spec.insertOnly && (plan.updates.length || plan.deletes.length)) throw new Error(`Data "${spec.key}" hanya boleh ditambah.`);
     return plan;
   });
+}
+
+/** File yang tidak lagi ditunjuk baris mana pun setelah unit (baris dihapus atau path diganti). */
+export function releasedFiles(before: Snapshot, ws: MockDb, vendorId: string): FileRef[] {
+  const out: FileRef[] = [];
+  for (const spec of TABLES) {
+    if (!spec.file) continue;
+    const { column, bucket } = spec.file;
+    const paths = (rows: Iterable<Row>) => new Set([...rows].map((r) => r[column]).filter((v): v is string => typeof v === "string" && v.length > 0));
+    const still = paths(rowsOf(spec, ws, vendorId).values());
+    for (const p of paths(before.get(spec.key)!.values())) if (!still.has(p)) out.push({ bucket, path: p });
+  }
+  return out;
 }
 
 function groupBy<T>(items: T[], key: (x: T) => string) {

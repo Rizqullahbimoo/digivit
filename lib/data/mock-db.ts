@@ -14,7 +14,6 @@ import type {
   DigivitEvent,
   Guest,
   GuestCategory,
-  GuestPhoto,
   InvitationMusicFile,
   Invitation,
   GatewayTransaction,
@@ -54,7 +53,7 @@ export type MockDb = {
   processedNotifications: string[];
   orderDrafts: OrderDraft[];
   orderPhotos: OrderPhoto[];
-  /** File musik latar unggahan admin (DEMO: base64 di memori). */
+  /** File musik latar unggahan admin (isi file di lib/storage/files.ts). */
   invitationMusic: InvitationMusicFile[];
   passwordResets: PasswordReset[];
   events: DigivitEvent[];
@@ -62,7 +61,6 @@ export type MockDb = {
   guests: Guest[];
   rsvps: Rsvp[];
   checkins: Checkin[];
-  photos: GuestPhoto[];
   ushers: UsherAccess[];
   clientAccess: ClientAccess[];
   invitations: Invitation[];

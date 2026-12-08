@@ -11,7 +11,9 @@ import { createSeededDatabase, PERSISTED } from "@/supabase/tests/seeded";
 import * as cp from "./client-portal";
 import { db, type MockDb } from "./mock-db";
 import { applyOrderAction, resolveDp } from "./mutations";
+import { setFileStoreForTests, type FileStore } from "@/lib/storage/files";
 import { TABLES } from "./tables";
+import { stageFile } from "./unit-files";
 import { isRetryable, runUnit } from "./unit";
 
 /**
@@ -189,6 +191,96 @@ describe("alur pesanan di Supabase (logika sama dengan DEMO)", () => {
   });
 });
 
+/** Storage palsu: mencatat unggahan & penghapusan. */
+function fakeStore(failPut = false) {
+  const files = new Map<string, Uint8Array>();
+  const removed: string[] = [];
+  const store: FileStore = {
+    signed: true,
+    async put(bucket, path, bytes) {
+      if (failPut) throw new Error("Storage mati");
+      files.set(`${bucket}/${path}`, bytes);
+    },
+    async get(bucket, path) {
+      return files.get(`${bucket}/${path}`) ?? null;
+    },
+    async signedUrl(bucket, path) {
+      return `https://storage.test/${bucket}/${path}?token=x`;
+    },
+    async remove(bucket, paths) {
+      for (const p of paths) {
+        files.delete(`${bucket}/${p}`);
+        removed.push(`${bucket}/${p}`);
+      }
+    },
+  };
+  setFileStoreForTests(store);
+  return { files, removed };
+}
+
+const PNG = Buffer.from("iVBORw0KGgo=", "base64").toString("base64");
+
+describe("file di Supabase Storage", () => {
+  afterAll(() => setFileStoreForTests(null));
+
+  it("bukti bayar diunggah bersama barisnya; bukti pengganti menghapus file lama setelah commit", async () => {
+    const st = fakeStore();
+    const { clientId, orderId } = await submitNewOrder();
+    const [{ id: paymentId }] = await sql<{ id: string }>("select id from payments where order_id = $1 and type = 'dp'", [orderId]);
+    expect((await runUnit(SVC, () => cp.uploadPaymentProof(clientId, paymentId, "image/png", PNG))).ok).toBe(true);
+    const [first] = await sql<{ storage_path: string }>("select storage_path from payment_proofs where payment_id = $1", [paymentId]);
+    expect(first.storage_path).toMatch(new RegExp(`^${orderId}/[0-9a-f-]{36}\.png$`));
+    expect(st.files.has(`payment-proofs/${first.storage_path}`)).toBe(true);
+
+    // Bukti ditolak admin lalu diunggah ulang: file lama dilepas.
+    await sql("update payments set status = 'rejected' where id = $1", [paymentId]);
+    expect((await runUnit(SVC, () => cp.uploadPaymentProof(clientId, paymentId, "image/png", PNG))).ok).toBe(true);
+    const rows = await sql<{ storage_path: string }>("select storage_path from payment_proofs where payment_id = $1", [paymentId]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].storage_path).not.toBe(first.storage_path);
+    expect(st.removed).toEqual([`payment-proofs/${first.storage_path}`]);
+    expect([...st.files.keys()]).toEqual([`payment-proofs/${rows[0].storage_path}`]);
+  });
+
+  it("transaksi gagal saat commit: file yang sudah terunggah dihapus lagi", async () => {
+    const st = fakeStore();
+    await expect(
+      runUnit(SVC, () => {
+        // Relasi ke tagihan yang tidak ada baru dicek saat commit (FK deferrable).
+        db().paymentProofs.push({ id: crypto.randomUUID(), paymentId: crypto.randomUUID(), mime: "image/png", storagePath: stageFile("payment-proofs", "uji", new Uint8Array([1]), "image/png"), createdAt: new Date().toISOString() });
+      }),
+    ).rejects.toThrow();
+    expect(st.files.size).toBe(0);
+    expect(st.removed).toHaveLength(1);
+  });
+
+  it("galat di logika: file tidak pernah diunggah", async () => {
+    const st = fakeStore();
+    await expect(
+      runUnit(SVC, () => {
+        stageFile("guest-photos", "uji", new Uint8Array([1]), "image/webp");
+        throw new Error("gagal");
+      }),
+    ).rejects.toThrow("gagal");
+    expect([st.files.size, st.removed.length]).toEqual([0, 0]);
+  });
+
+  it("Storage gagal: baris tidak tersimpan", async () => {
+    fakeStore(true);
+    const { clientId, orderId } = await submitNewOrder();
+    const [{ id: paymentId }] = await sql<{ id: string }>("select id from payments where order_id = $1 and type = 'dp'", [orderId]);
+    await expect(runUnit(SVC, () => cp.uploadPaymentProof(clientId, paymentId, "image/png", PNG))).rejects.toThrow(/Storage mati/);
+    expect(await sql("select 1 from payment_proofs where payment_id = $1", [paymentId])).toHaveLength(0);
+    expect(await sql("select status from payments where id = $1", [paymentId])).toEqual([{ status: "pending" }]);
+  });
+
+  it("menyimpan file saat membaca data ditolak", async () => {
+    fakeStore();
+    const { readAs, SERVICE_READER } = await import("./unit");
+    await expect(readAs(SERVICE_READER, () => stageFile("guest-photos", "x", new Uint8Array([1]), "image/webp"))).rejects.toThrow(/membaca data/);
+  });
+});
+
 describe("keamanan transaksi", () => {
   it("galat di tengah unit: tidak ada yang tersimpan", async () => {
     const before = await sql<{ n: number }>("select count(*)::int n from orders");
@@ -200,14 +292,6 @@ describe("keamanan transaksi", () => {
     ).rejects.toThrow("gagal");
     expect(await sql("select 1 from orders where admin_notes = 'tidak boleh tersimpan'")).toHaveLength(0);
     expect(await sql<{ n: number }>("select count(*)::int n from orders")).toEqual(before);
-  });
-
-  it("file yang belum dipindah ke Storage ditolak, bukan hilang diam-diam", async () => {
-    await expect(
-      runUnit(SVC, () => {
-        db().paymentProofs.push({ id: crypto.randomUUID(), paymentId: db().payments[0].id, mime: "image/png", dataBase64: "", createdAt: new Date().toISOString() });
-      }),
-    ).rejects.toThrow(/belum bisa disimpan/);
   });
 
   it("konflik bersamaan diulang otomatis; galat lain tidak diulang", async () => {

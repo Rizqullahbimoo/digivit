@@ -67,7 +67,8 @@ export type Guest = {
   maxCompanions: number;
   source: "invited" | "walkin";
   consentAt: ISODate | null;
-  photoId: string | null;
+  /** Selfie walk-in di bucket privat `guest-photos` (path Storage). */
+  photoPath: string | null;
   notes: string | null;
   createdAt: ISODate;
   updatedAt: ISODate;
@@ -101,14 +102,6 @@ export type Checkin = {
 };
 
 /** Foto selfie walk-in. Produksi: bucket privat + signed URL berumur pendek (CLAUDE.md). */
-export type GuestPhoto = {
-  id: string;
-  guestId: string;
-  mime: string;
-  dataBase64: string;
-  createdAt: ISODate;
-};
-
 export type UsherAccess = {
   id: string;
   eventId: string;
@@ -258,7 +251,8 @@ export type InvitationMusicFile = {
   title: string;
   mime: string;
   size: number;
-  dataBase64: string;
+  /** Path di bucket privat `invitation-music`. */
+  storagePath: string;
   uploadedBy: string;
   createdAt: ISODate;
 };
@@ -269,7 +263,8 @@ export type OrderPhoto = {
   orderId: string | null;
   draftId: string | null;
   mime: string;
-  dataBase64: string;
+  /** Path di bucket privat `order-photos`. */
+  storagePath: string;
   createdAt: ISODate;
 };
 
@@ -407,7 +402,8 @@ export type PaymentProof = {
   id: string;
   paymentId: string;
   mime: string;
-  dataBase64: string;
+  /** Path di bucket privat `payment-proofs`. */
+  storagePath: string;
   createdAt: ISODate;
 };
 
