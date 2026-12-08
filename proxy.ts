@@ -1,9 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { clientAuthCookieOptions, clientAuthUsesSupabase } from "@/lib/supabase/client-cookie";
 import { isSupabaseConfigured, supabasePublicKey, supabaseUrl } from "@/lib/supabase/env";
 
 /**
- * Proxy (pengganti middleware di Next 16) untuk area admin:
+ * Proxy (pengganti middleware di Next 16).
+ * Portal klien (/klien, saat DATA_STORE=supabase): hanya menyegarkan sesi Supabase klien
+ * (cookie terpisah dari admin); halaman sendiri yang mengalihkan lewat requireClient().
+ * Area admin:
  * 1. menyegarkan sesi Supabase Auth di setiap request (token di cookie),
  * 2. mengalihkan pengunjung tanpa sesi ke /admin/masuk (API admin: 401).
  * Keanggotaan admin (baris admin_users) diperiksa di server lewat requireAdmin(),
@@ -11,9 +15,12 @@ import { isSupabaseConfigured, supabasePublicKey, supabaseUrl } from "@/lib/supa
  */
 export async function proxy(request: NextRequest) {
   if (!isSupabaseConfigured()) return NextResponse.next({ request });
+  const isClientArea = request.nextUrl.pathname.startsWith("/klien");
+  if (isClientArea && !clientAuthUsesSupabase()) return NextResponse.next({ request });
 
   let response = NextResponse.next({ request });
   const supabase = createServerClient(supabaseUrl(), supabasePublicKey(), {
+    ...(isClientArea ? { cookieOptions: clientAuthCookieOptions() } : {}),
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -32,6 +39,7 @@ export async function proxy(request: NextRequest) {
   // dan menyegarkannya bila perlu.
   const { data } = await supabase.auth.getClaims();
   const signedIn = Boolean(data?.claims?.sub);
+  if (isClientArea) return response;
 
   const { pathname, search } = request.nextUrl;
   const isLoginPage = pathname === "/admin/masuk";
@@ -58,5 +66,5 @@ function withSessionCookies(target: NextResponse, source: NextResponse) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/api/admin/:path*"],
+  matcher: ["/admin/:path*", "/api/admin/:path*", "/klien/:path*"],
 };

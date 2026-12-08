@@ -158,7 +158,7 @@ export function createOrderByAdmin(input: AdminOrderInput, pkg: Package | null, 
   let client = input.client.existingId ? d.clients.find((c) => c.id === input.client.existingId) : undefined;
   if (input.client.existingId && !client) return { ok: false, reason: "Klien tidak ditemukan." };
   if (!client) {
-    client = { id: newId("cli"), vendorId: d.vendorId, name: input.client.name, phone: input.client.phone, email: input.client.email, institution: input.client.institution, passwordHash: null, createdAt: now() };
+    client = { id: newId("cli"), vendorId: d.vendorId, name: input.client.name, phone: input.client.phone, email: input.client.email, institution: input.client.institution, passwordHash: null, authUserId: null, createdAt: now() };
     d.clients.push(client);
   }
 

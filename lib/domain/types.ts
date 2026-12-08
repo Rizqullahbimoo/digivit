@@ -218,6 +218,8 @@ export type Client = {
   institution: string | null;
   /** Akun portal klien (keputusan founder 2026-12-04: email + kata sandi). null = belum punya akun. */
   passwordHash: string | null;
+  /** Akun Supabase Auth (saat DATA_STORE=supabase). null = belum punya akun / mode DEMO. */
+  authUserId: string | null;
   createdAt: ISODate;
 };
 

@@ -5,12 +5,14 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { getClient } from "@/lib/data/client-portal";
 import { readAs, SERVICE_READER } from "@/lib/data/unit";
+import { currentSupabaseClient } from "@/lib/client-auth";
+import { clientAuthUsesSupabase } from "@/lib/supabase/client-cookie";
 
 /**
  * Sesi akun klien (keputusan founder 2026-12-04: email + kata sandi).
  * Cookie httpOnly bertanda tangan HMAC, path /klien, berlaku 7 hari.
  * Sidik kata sandi ikut ditandatangani: ganti/atur ulang kata sandi = semua sesi lama berakhir.
- * Saat Supabase Auth dipasang (Tahap 6), modul ini diganti sesi Supabase.
+ * Saat DATA_STORE=supabase: sesi Supabase Auth (cookie klien terpisah, lib/client-auth.ts).
  */
 const g = globalThis as typeof globalThis & { __digivitClientSecret?: string };
 function secret() {
@@ -59,6 +61,7 @@ export function sessionCookieOptions(expires: Date) {
 export async function getClientSession() {
   // Sesi bergantung waktu sekarang: tandai per-request sebelum membaca jam (cacheComponents).
   await connection();
+  if (clientAuthUsesSupabase()) return currentSupabaseClient();
   const s = readValue((await cookies()).get(CLIENT_COOKIE)?.value);
   if (!s) return null;
   const client = await readAs(SERVICE_READER, () => getClient(s.clientId));

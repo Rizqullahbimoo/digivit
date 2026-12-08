@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardList, Home, LogOut, Plus, UserRound } from "lucide-react";
+import { ClipboardList, Home, LayoutGrid, LogOut, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useTransition, type ReactNode } from "react";
@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { href: "/klien", label: "Beranda", icon: Home },
   { href: "/klien/pesanan", label: "Pesanan Saya", icon: ClipboardList },
+  { href: "/klien/katalog", label: "Katalog", icon: LayoutGrid },
   { href: "/klien/profil", label: "Profil", icon: UserRound },
 ];
 
@@ -90,10 +91,10 @@ function BottomNavActive() {
 }
 
 function BottomNav({ path }: { path: string }) {
-  const items = [NAV[0], NAV[1], { href: "/klien/pesanan/baru", label: "Pesan", icon: Plus }, NAV[2]];
+  const items = [NAV[0], NAV[1], { href: "/klien/pesanan/baru", label: "Pesan", icon: Plus }, NAV[2], NAV[3]];
   return (
     <nav aria-label="Navigasi portal" className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
-      <ul className="grid grid-cols-4">
+      <ul className="grid grid-cols-5">
         {items.map((n) => {
           const active = n.href === "/klien/pesanan/baru" ? path === n.href : isActive(path, n.href) && !path.startsWith("/klien/pesanan/baru");
           const Icon = n.icon;

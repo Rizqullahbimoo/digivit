@@ -7,6 +7,9 @@ import * as cp from "@/lib/data/client-portal";
 import { db } from "@/lib/data/mock-db";
 import { readAs, serviceUnit, SERVICE_READER } from "@/lib/data/unit";
 import { parseGuestFile } from "@/lib/data/excel";
+import * as auth from "@/lib/client-auth";
+import { clientAuthUsesSupabase } from "@/lib/supabase/client-cookie";
+import { redirect } from "next/navigation";
 import { CLIENT_COOKIE, CLIENT_COOKIE_PATH, createClientSessionValue, getClientSession, safeNext, sessionCookieOptions } from "@/lib/client-session";
 import { gatewaySignature } from "@/lib/domain/gateway";
 import { validateGuestRows, type GuestRowInput, type ValidatedRow } from "@/lib/domain/guests";
@@ -68,6 +71,17 @@ export async function clientLogin(input: { email: string; password: string; next
   const ip = await clientIp();
   const wait = Math.max(limits.email.retryAfter(email), limits.ip.retryAfter(ip));
   if (wait > 0) return { ok: false, message: `Terlalu banyak percobaan. Coba lagi dalam ${Math.ceil(wait / 60)} menit.` };
+  if (clientAuthUsesSupabase()) {
+    const r = await auth.signInClient(email, parsed.data.password);
+    if (r === "limited") return { ok: false, message: "Terlalu banyak percobaan. Coba lagi beberapa menit lagi." };
+    if (r === "invalid") {
+      limits.email.take(email);
+      limits.ip.take(ip);
+      return { ok: false, message: "Email atau kata sandi salah." };
+    }
+    limits.email.reset(email);
+    return { ok: true, message: "Berhasil masuk.", data: { redirectTo: safeNext(input.next) } };
+  }
   const client = await serviceUnit(() => cp.authenticateClient(email, parsed.data.password));
   if (!client) {
     limits.email.take(email);
@@ -77,6 +91,21 @@ export async function clientLogin(input: { email: string; password: string; next
   limits.email.reset(email);
   await setSession(client.id);
   return { ok: true, message: "Berhasil masuk.", data: { redirectTo: safeNext(input.next) } };
+}
+
+/** Masuk dengan Google (mode Supabase, penyedia Google aktif): alihkan ke halaman Google. */
+export async function startGoogleSignIn(next?: string): Promise<Res> {
+  if (!clientAuthUsesSupabase() || !auth.googleSignInEnabled()) return { ok: false, message: "Masuk dengan Google belum tersedia." };
+  const url = await auth.googleSignInUrl(safeNext(next));
+  if (!url) return { ok: false, message: "Masuk dengan Google gagal. Coba lagi." };
+  redirect(url);
+}
+
+/** Versi form (tombol "Masuk dengan Google"): galat dikembalikan ke halaman masuk. */
+export async function googleSignInFormAction(form: FormData) {
+  const next = safeNext(typeof form.get("lanjut") === "string" ? String(form.get("lanjut")) : null);
+  const r = await startGoogleSignIn(next);
+  if (!r.ok) redirect(`/klien/masuk?galat=${encodeURIComponent(r.message)}`);
 }
 
 const registerSchema = bookerSchema.extend({
@@ -94,6 +123,11 @@ export async function clientRegister(input: z.input<typeof registerSchema> & { n
   const ip = await clientIp();
   if (limits.ip.retryAfter(ip) > 0) return { ok: false, message: "Terlalu banyak percobaan. Coba lagi nanti." };
   limits.ip.take(ip);
+  if (clientAuthUsesSupabase()) {
+    const s = await auth.registerClientAccount({ name: v.name, email: v.email, phone: v.phone, institution: v.institution ?? "", password: v.password });
+    if (!s.ok) return { ok: false, message: s.reason, fieldErrors: s.fieldErrors };
+    return { ok: true, message: "Akun dibuat. Selamat datang di Digivit.", data: { redirectTo: safeNext(input.next) } };
+  }
   const r = await serviceUnit(() => cp.registerClient({ name: v.name, email: v.email, phone: v.phone, institution: v.institution, password: v.password }));
   if (!r.ok) return { ok: false, message: r.reason, fieldErrors: r.fieldErrors };
   await setSession(r.data!.clientId);
@@ -101,12 +135,14 @@ export async function clientRegister(input: z.input<typeof registerSchema> & { n
 }
 
 export async function clientLogout() {
+  if (clientAuthUsesSupabase()) await auth.signOutClient();
   (await cookies()).delete({ name: CLIENT_COOKIE, path: CLIENT_COOKIE_PATH });
 }
 
 /**
  * Atur ulang kata sandi. Jawaban selalu sama (tidak membocorkan email terdaftar).
- * Email belum tersambung (Tahap 6): selama DEMO, link ditampilkan di layar.
+ * Mode DEMO: link ditampilkan di layar. Mode Supabase (keputusan founder 2026-12-08): link HANYA
+ * dikirim ke email (Resend; tanpa kunci = dicatat di log server), tidak pernah ke browser.
  */
 export async function requestPasswordReset(email: string): Promise<Res<{ demoLink: string | null }>> {
   const parsed = z.email().max(160).safeParse(email?.trim());
@@ -114,6 +150,14 @@ export async function requestPasswordReset(email: string): Promise<Res<{ demoLin
   const key = parsed.data.toLowerCase();
   if (limits.reset.retryAfter(key) > 0) return { ok: false, message: "Terlalu banyak permintaan. Coba lagi dalam 15 menit." };
   limits.reset.take(key);
+  if (clientAuthUsesSupabase()) {
+    try {
+      await auth.requestClientPasswordReset(key);
+    } catch (e) {
+      console.error("[atur ulang sandi] gagal mengirim link:", e);
+    }
+    return { ok: true, message: `Bila email terdaftar, link atur ulang kata sandi sudah dikirim ke email tersebut. Link berlaku ${auth.SUPABASE_RESET_VALID_FOR}.`, data: { demoLink: null } };
+  }
   const r = await serviceUnit(() => cp.requestPasswordReset(key));
   const emailConnected = Boolean(process.env.RESEND_API_KEY);
   return {
@@ -129,6 +173,10 @@ export async function resetPassword(input: { token: string; password: string; co
   const problem = passwordProblem(input.password ?? "");
   if (problem) return { ok: false, message: INVALID, fieldErrors: { password: problem } };
   if (input.password !== input.confirm) return { ok: false, message: INVALID, fieldErrors: { confirm: "Kata sandi tidak sama." } };
+  if (clientAuthUsesSupabase()) {
+    const s = await auth.resetClientPassword(token.data, input.password);
+    return s.ok ? { ok: true, message: "Kata sandi baru tersimpan. Anda sudah masuk." } : { ok: false, message: s.reason };
+  }
   const r = await serviceUnit(() => cp.resetPassword(token.data, input.password));
   if (!r.ok) return { ok: false, message: r.reason };
   await setSession(r.data!.clientId);
@@ -141,6 +189,10 @@ export async function changePassword(input: { current: string; password: string;
   const problem = passwordProblem(input.password ?? "");
   if (problem) return { ok: false, message: INVALID, fieldErrors: { password: problem } };
   if (input.password !== input.confirm) return { ok: false, message: INVALID, fieldErrors: { confirm: "Kata sandi tidak sama." } };
+  if (clientAuthUsesSupabase()) {
+    const s = await auth.changeClientPassword(me, String(input.current ?? ""), input.password);
+    return s.ok ? { ok: true, message: "Kata sandi diganti." } : { ok: false, message: s.reason, fieldErrors: s.fieldErrors };
+  }
   const r = await serviceUnit(() => cp.changePassword(me.id, String(input.current ?? ""), input.password));
   if (!r.ok) return { ok: false, message: r.reason, fieldErrors: r.fieldErrors };
   await setSession(me.id); // sesi lain (perangkat lain) otomatis berakhir

@@ -115,6 +115,9 @@ Dokumen terkait:
 - **2026-12-07** Founder menyetujui perbaikan saran Supabase Advisors: fungsi bantu RLS dipindah ke skema `private` dan `search_path` dikunci (migrasi 0004), indeks foreign key + kebijakan RLS lebih hemat (migrasi 0005). Diterapkan ke project lewat MCP Supabase.
 - **2026-12-07** Konfigurasi MCP Supabase (`.mcp.json`, tanpa kunci rahasia) di-commit ke repo. Akses MCP penuh (baca + tulis); setiap perubahan database tetap lewat file migrasi yang dites dulu.
 - **2026-12-07** Akses data pakai **koneksi Postgres langsung** lewat pooler Supabase (`DATABASE_URL`), dengan transaksi penuh dan RLS tetap berlaku (peran `authenticated` + klaim JWT per transaksi). Bukan logika bisnis di fungsi SQL.
+- **2026-12-08** Login klien pindah ke **Supabase Auth** bersama saklar `DATA_STORE=supabase`. Link atur ulang kata sandi **tidak pernah ditampilkan di layar** di luar mode DEMO; dikirim lewat email **Resend** (bermerek Digivit, perlu `RESEND_API_KEY` + `EMAIL_FROM` dengan domain terverifikasi). Selama kunci Resend belum diisi, link hanya tercatat di log server dan tim meneruskannya manual.
+- **2026-12-08** Klien bisa **masuk dengan Google** (tombol "Masuk dengan Google"), selain email + kata sandi. Lupa kata sandi → **link verifikasi dikirim ke email** (bukan kode).
+- **2026-12-08** Katalog paket bisa dilihat **tanpa login** (`/paket` dan tab **Katalog** di portal klien); memesan paket wajib login.
 
 ## Masih menunggu founder
 

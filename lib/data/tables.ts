@@ -34,7 +34,7 @@ type ArrayKeys<T> = { [K in keyof T]: T[K] extends unknown[] ? K : never }[keyof
 export type CollectionKey = Exclude<ArrayKeys<MockDb>, "packages">;
 
 export const TABLES: TableSpec[] = [
-  { key: "clients", table: "clients", pk: ["id"], omit: { passwordHash: null }, drop: ["auth_user_id"] },
+  { key: "clients", table: "clients", pk: ["id"], omit: { passwordHash: null } },
   { key: "orderDrafts", table: "order_drafts", pk: ["id"] },
   { key: "orders", table: "orders", pk: ["id"] },
   { key: "orderLogs", table: "order_status_logs", pk: ["id"] },

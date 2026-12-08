@@ -47,7 +47,16 @@ export function getClient(id: string) {
   return db().clients.find((c) => c.id === id) ?? null;
 }
 
-export function registerClient(input: { name: string; email: string; phone: string; institution: string; password: string }): Result<{ clientId: string }> {
+/** Klien milik akun Supabase Auth ini (mode Supabase). */
+export function findClientByAuthUser(authUserId: string) {
+  return db().clients.find((c) => c.authUserId === authUserId) ?? null;
+}
+
+/**
+ * Daftar akun. Mode DEMO: `password` di-hash di sini. Mode Supabase: kata sandi disimpan
+ * Supabase Auth, baris klien hanya menyimpan `authUserId`.
+ */
+export function registerClient(input: { name: string; email: string; phone: string; institution: string; password?: string; authUserId?: string }): Result<{ clientId: string }> {
   const d = db();
   if (findClientByEmail(input.email)) {
     // Tidak membocorkan apakah akun sudah punya kata sandi; arahkan ke masuk / atur ulang.
@@ -60,12 +69,25 @@ export function registerClient(input: { name: string; email: string; phone: stri
     email: input.email.trim().toLowerCase(),
     phone: normalizePhone(input.phone) ?? "",
     institution: input.institution.trim() || null,
-    passwordHash: hashPassword(input.password),
+    passwordHash: input.password ? hashPassword(input.password) : null,
+    authUserId: input.authUserId ?? null,
     createdAt: now(),
   };
   d.clients.push(client);
   audit({ actor: client.name, action: "client_registered", summary: `Akun klien baru: ${client.name}.` });
   return { ok: true, data: { clientId: client.id } };
+}
+
+/**
+ * Klien yang dibuat admin (F-ORD-09) belum punya akun: tautkan akun Auth BARU saat ia pertama
+ * kali mengatur kata sandi. Tidak pernah menimpa tautan yang sudah ada.
+ */
+export function linkClientAuthUser(clientId: string, authUserId: string): Result {
+  const c = getClient(clientId);
+  if (!c) return { ok: false, reason: "Akun tidak ditemukan." };
+  if (c.authUserId) return c.authUserId === authUserId ? { ok: true } : { ok: false, reason: "Akun sudah tertaut." };
+  c.authUserId = authUserId;
+  return { ok: true };
 }
 
 /** Pesan galat selalu umum agar tidak membocorkan email mana yang terdaftar. */
@@ -113,6 +135,15 @@ export function changePassword(clientId: string, current: string, next: string):
   c.passwordHash = hashPassword(next);
   audit({ actor: c.name, action: "client_password_changed", summary: "Kata sandi akun klien diganti." });
   return { ok: true };
+}
+
+/** Catatan audit ganti/atur ulang kata sandi (mode Supabase: kata sandi ada di Supabase Auth). */
+export function recordPasswordEvent(clientId: string, kind: "reset" | "change") {
+  const c = getClient(clientId);
+  if (!c) return;
+  audit(kind === "reset"
+    ? { actor: c.name, action: "client_password_reset", summary: "Kata sandi akun klien diatur ulang." }
+    : { actor: c.name, action: "client_password_changed", summary: "Kata sandi akun klien diganti." });
 }
 
 export function updateProfile(clientId: string, p: { name: string; phone: string; institution: string }): Result {

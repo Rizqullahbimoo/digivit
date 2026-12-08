@@ -74,6 +74,31 @@ Caranya: salin `.env.example` menjadi `.env.local` di folder proyek, isi tiga ba
 
 Setelah ini selesai, kabari Claude/tim: "Supabase siap". Lapisan data DEMO lalu diganti ke Supabase.
 
+## 5b. Login klien: Google & email atur ulang kata sandi
+
+Berlaku saat `DATA_STORE=supabase` (keputusan founder 2026-12-08). Sesi klien memakai cookie sendiri
+(`sb-dgv-klien`, path `/klien`), terpisah dari sesi admin.
+
+**Masuk dengan Google**
+1. Google Cloud Console → APIs & Services → Credentials → *Create OAuth client ID* (Web application).
+   - *Authorized JavaScript origins*: alamat aplikasi (mis. `https://domain-anda.id`, dan `http://localhost:3000` untuk uji).
+   - *Authorized redirect URIs*: `https://iikhjonxptfzcwoedelj.supabase.co/auth/v1/callback`.
+   - OAuth consent screen: nama aplikasi "Digivit", email dukungan, logo (opsional).
+2. Dashboard Supabase → Authentication → Sign In / Providers → **Google**: aktifkan, isi Client ID + Client Secret.
+3. Dashboard Supabase → Authentication → URL Configuration:
+   - *Site URL*: alamat aplikasi.
+   - *Redirect URLs*: tambahkan `https://domain-anda.id/klien/auth/google` dan `http://localhost:3000/klien/auth/google`.
+4. `.env.local` / Vercel: `CLIENT_GOOGLE_LOGIN=on` (tombol baru tampil setelah ini).
+
+Akun Google dengan email yang sama dengan klien buatan admin otomatis tertaut ke klien itu; akun
+baru diminta melengkapi No. HP di Profil. Email akun admin ditolak di portal klien.
+
+**Email atur ulang kata sandi (Resend)**
+1. resend.com → tambah & verifikasi domain (DNS), buat API key.
+2. `.env.local` / Vercel: `RESEND_API_KEY=...` dan `EMAIL_FROM="Digivit <noreply@domain-anda.id>"`.
+3. Tanpa kunci ini, link atur ulang hanya tercatat di log server (`[email DEMO, belum terkirim]`); tim meneruskannya manual.
+4. Masa berlaku link = Authentication → Email → *Email OTP Expiration* (bawaan 1 jam; teks di aplikasi menyebut 1 jam).
+
 ## 6. Uji aturan akses tanpa Supabase
 
 Migrasi dan RLS sudah diuji otomatis di Postgres lokal (PGlite) lewat `npm test`

@@ -83,10 +83,11 @@ export async function getOrderDetail(id: string) {
 
 export type OrderDetail = NonNullable<Awaited<ReturnType<typeof getOrderDetail>>>;
 
-/** Data klien untuk admin TANPA hash kata sandi (jangan pernah dikirim ke browser). */
-function publicClient(c: Client): Omit<Client, "passwordHash"> {
-  const { passwordHash: _hash, ...rest } = c;
+/** Data klien untuk admin TANPA hash kata sandi & id akun Auth (jangan pernah dikirim ke browser). */
+function publicClient(c: Client): Omit<Client, "passwordHash" | "authUserId"> {
+  const { passwordHash: _hash, authUserId: _auth, ...rest } = c;
   void _hash;
+  void _auth;
   return rest;
 }
 

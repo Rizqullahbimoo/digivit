@@ -202,6 +202,7 @@ export function buildSeed(now: Date): MockDb {
   const demoPasswordHash = hashPassword(DEMO_CLIENT_PASSWORD);
   db.clients = CLIENTS.map(([name, inst], i) => ({
     passwordHash: demoPasswordHash,
+    authUserId: null,
     id: `client_${i + 1}`,
     vendorId,
     name,
